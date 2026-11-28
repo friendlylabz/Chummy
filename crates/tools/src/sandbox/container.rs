@@ -7,19 +7,27 @@
 //! never`), so a tag that changes later can't swap in a different image
 //! unseen.
 //!
-//! **One container kept per workspace** (so, per agent), started at its
-//! first call and removed when Chummy quits; each call is a `docker exec`
-//! in it. Its only writable folder is the workspace (and a small `/tmp` in
-//! memory). `HOME` is `.chummy-home` in the workspace, so what programs keep
-//! there (git settings, `pip install --user`, `cargo install`, caches)
-//! stays between calls; the folder ignores itself for git. Nothing a call
-//! starts outlives it: the runner makes the call its own process group and
-//! stops whatever is left of it when the call ends (or Chummy stops it when
-//! the time is up). Calls with a direct network get a second container of
-//! their own, so an offline call never shares a network. A container whose
-//! settings no longer match (another image, other limits) is replaced.
-//! Calls with no workspace (describing a tool) use a fresh `docker run
-//! --rm -i` each time.
+//! **How long a container lives** is the user's choice ([`Persistence`]):
+//!
+//! - *Don't persist* (the default): a fresh `docker run --rm -i` for every
+//!   call, removed when the call ends. `HOME` is the call's `/tmp`.
+//! - *Persist within run*: one container per run and workspace, removed when
+//!   the run ends (finishes, stops, fails or pauses).
+//! - *Persist while app is running*: one container per workspace (so, per
+//!   agent), removed when Chummy quits.
+//!
+//! A kept container is started at its run's or workspace's first call, and
+//! each call is a `docker exec` in it. Its only writable folder is the
+//! workspace (and a small `/tmp` in memory, which lasts as long as the
+//! container). `HOME` is `.chummy-home` in the workspace, so what programs
+//! keep there (git settings, `pip install --user`, `cargo install`, caches)
+//! stays; the folder ignores itself for git. Nothing a call starts outlives
+//! it: the runner makes the call its own process group and stops whatever is
+//! left of it when the call ends (or Chummy stops it when the time is up).
+//! Calls with a direct network get a second container of their own, so an
+//! offline call never shares a network. A container whose settings no
+//! longer match (another image, other limits) is replaced. Calls with no
+//! workspace (describing a tool) always use a fresh container.
 //!
 //! Every container has:
 //!
@@ -40,7 +48,7 @@
 //! - no host environment: only the variables Chummy passes (`TZ`).
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -78,6 +86,29 @@ impl ContainerEngine {
     }
 }
 
+/// How long a container lives: the call, the run, or while Chummy runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Persistence {
+    /// A fresh container for every call.
+    #[default]
+    None,
+    /// One container per run (and workspace), removed when the run ends.
+    Run,
+    /// One container per workspace, removed when Chummy quits.
+    App,
+}
+
+impl Persistence {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "Don't persist",
+            Self::Run => "Persist within run",
+            Self::App => "Persist while app is running",
+        }
+    }
+}
+
 /// The default image: the official Python image, small variant. Tools need
 /// Python 3.14 or newer for the built-ins.
 pub const DEFAULT_IMAGE: &str = "python:3.14-slim";
@@ -98,6 +129,8 @@ pub struct ContainerOptions {
     pub memory_mb: u32,
     /// CPUs per call.
     pub cpus: f64,
+    /// How long a container lives.
+    pub persistence: Persistence,
 }
 
 impl Default for ContainerOptions {
@@ -109,6 +142,7 @@ impl Default for ContainerOptions {
             approved_id: None,
             memory_mb: 1024,
             cpus: 2.0,
+            persistence: Persistence::None,
         }
     }
 }
@@ -143,6 +177,8 @@ const LABEL: &str = "com.friendlylabz.chummy";
 /// The kept container's workspace (a hash), and its settings (a hash).
 const LABEL_WS: &str = "com.friendlylabz.chummy.workspace";
 const LABEL_CONFIG: &str = "com.friendlylabz.chummy.config";
+/// The run a container is kept for (a hash), when it's kept for a run.
+const LABEL_RUN: &str = "com.friendlylabz.chummy.run";
 
 /// The home folder of a kept container, in the workspace.
 pub const HOME_DIR: &str = ".chummy-home";
@@ -151,8 +187,9 @@ pub struct ContainerSandbox {
     opts: ContainerOptions,
     paths: ToolPaths,
     web: reqwest::Client,
-    /// Kept containers known to be running, by name.
-    kept: tokio::sync::Mutex<BTreeMap<String, PathBuf>>,
+    /// Kept containers known to be running, by name, with the run (a hash)
+    /// each is kept for (`None`: kept while Chummy runs).
+    kept: tokio::sync::Mutex<BTreeMap<String, Option<String>>>,
 }
 
 impl ContainerSandbox {
@@ -199,13 +236,14 @@ impl ContainerSandbox {
     }
 
     /// The `run` arguments of the container kept for `workspace`, up to the
-    /// image. `labels`: its workspace and settings hashes.
+    /// image. `labels`: its workspace and settings hashes, and its run's
+    /// when it's kept for a run.
     pub fn keep_args(
         &self,
         name: &str,
         workspace: &Path,
         network: bool,
-        labels: (&str, &str),
+        labels: (&str, &str, Option<&str>),
     ) -> Vec<String> {
         let mut a = self.base_args(name, Some(workspace), network, Some(labels));
         a.push("--mount".into());
@@ -220,29 +258,36 @@ impl ContainerSandbox {
         name: &str,
         workspace: Option<&Path>,
         network: bool,
-        kept: Option<(&str, &str)>,
+        kept: Option<(&str, &str, Option<&str>)>,
     ) -> Vec<String> {
         let o = &self.opts;
         let home = format!("/workspace/{HOME_DIR}");
         let mut a: Vec<String> = match kept {
             // Kept: in the background, with an init that reaps finished
             // processes.
-            Some((ws, config)) => vec![
-                "run".into(),
-                "-d".into(),
-                "--init".into(),
-                "--rm".into(),
-                "--label".into(),
-                format!("{LABEL}=workspace"),
-                "--label".into(),
-                format!("{LABEL_WS}={ws}"),
-                "--label".into(),
-                format!("{LABEL_CONFIG}={config}"),
-                "-e".into(),
-                format!("HOME={home}"),
-                "-e".into(),
-                format!("CHUMMY_HOME={home}"),
-            ],
+            Some((ws, config, run)) => {
+                let mut a: Vec<String> = vec![
+                    "run".into(),
+                    "-d".into(),
+                    "--init".into(),
+                    "--rm".into(),
+                    "--label".into(),
+                    format!("{LABEL}=workspace"),
+                    "--label".into(),
+                    format!("{LABEL_WS}={ws}"),
+                    "--label".into(),
+                    format!("{LABEL_CONFIG}={config}"),
+                    "-e".into(),
+                    format!("HOME={home}"),
+                    "-e".into(),
+                    format!("CHUMMY_HOME={home}"),
+                ];
+                if let Some(run) = run {
+                    a.push("--label".into());
+                    a.push(format!("{LABEL_RUN}={run}"));
+                }
+                a
+            }
             None => vec![
                 "run".into(),
                 "--rm".into(),
@@ -305,37 +350,48 @@ impl ContainerSandbox {
         a
     }
 
-    /// The name of the container kept for `workspace`, and its labels:
-    /// the workspace's hash, and the hash of the settings it was started
-    /// with (so a change of settings gives a new one). The offline and the
-    /// direct-network containers share settings and differ by name.
-    fn kept_name(&self, image: &str, workspace: &Path, network: bool) -> (String, String, String) {
-        use sha2::Digest;
-        let h = |s: &str| crate::lock::hex(&sha2::Sha256::digest(s))[..16].to_string();
-        let ws = h(&workspace.display().to_string());
-        let mut args = self.keep_args("-", workspace, false, ("-", "-"));
+    /// The name of the container kept for `workspace` (and for `run`, a
+    /// hash, when it's kept for a run), and its labels: the workspace's
+    /// hash, and the hash of the settings it was started with (so a change
+    /// of settings gives a new one). The offline and the direct-network
+    /// containers share settings and differ by name.
+    fn kept_name(
+        &self,
+        image: &str,
+        workspace: &Path,
+        network: bool,
+        run: Option<&str>,
+    ) -> (String, String, String) {
+        let ws = short_hash(&workspace.display().to_string());
+        let mut args = self.keep_args("-", workspace, false, ("-", "-", None));
         args.push(image.to_string());
-        let config = h(&args.join("\0"));
+        let config = short_hash(&args.join("\0"));
         let net = if network { "net" } else { "off" };
-        (format!("chummy-ws-{ws}-{config}-{net}"), ws, config)
+        let name = match run {
+            Some(run) => format!("chummy-run-{run}-{ws}-{config}-{net}"),
+            None => format!("chummy-ws-{ws}-{config}-{net}"),
+        };
+        (name, ws, config)
     }
 
-    /// Makes sure the container kept for `workspace` runs, and returns its
-    /// name. Replaces the workspace's containers whose settings changed.
+    /// Makes sure the container kept for `workspace` (and `run`, a hash)
+    /// runs, and returns its name. Replaces the workspace's containers whose
+    /// settings changed.
     async fn ensure(
         &self,
         program: &Path,
         image: &str,
         workspace: &Path,
         network: bool,
+        run: Option<&str>,
     ) -> Result<String, String> {
-        let (name, ws, config) = self.kept_name(image, workspace, network);
+        let (name, ws, config) = self.kept_name(image, workspace, network, run);
         let mut kept = self.kept.lock().await;
         let mut cmd = clean_command(program);
         cmd.args(["inspect", "--format", "{{.State.Running}}", &name]);
         if let Ok((true, out, _)) = process::output(cmd, Duration::from_secs(30)).await {
             if out.trim() == "true" {
-                kept.insert(name.clone(), workspace.to_path_buf());
+                kept.insert(name.clone(), run.map(str::to_string));
                 return Ok(name);
             }
             self.remove(program, std::slice::from_ref(&name)).await;
@@ -364,7 +420,7 @@ impl ContainerSandbox {
         }
         prepare_home(workspace)?;
         let mut cmd = clean_command(program);
-        cmd.args(self.keep_args(&name, workspace, network, (&ws, &config)));
+        cmd.args(self.keep_args(&name, workspace, network, (&ws, &config, run)));
         cmd.args([image, "python3", "-S", "-E", "-c", KEEP_ALIVE]);
         let label = self.opts.engine.label();
         match process::output(cmd, Duration::from_secs(120)).await {
@@ -381,7 +437,7 @@ impl ContainerSandbox {
                 ));
             }
         }
-        kept.insert(name.clone(), workspace.to_path_buf());
+        kept.insert(name.clone(), run.map(str::to_string));
         Ok(name)
     }
 
@@ -399,6 +455,28 @@ impl ContainerSandbox {
         let names: Vec<String> = std::mem::take(&mut *self.kept.lock().await)
             .into_keys()
             .collect();
+        if !names.is_empty() {
+            self.remove(&program, &names).await;
+        }
+    }
+
+    /// Removes the containers kept for the run `run` (its hash).
+    async fn remove_run(&self, run: &str) {
+        let Ok(program) = self.program() else {
+            return;
+        };
+        let names: Vec<String> = {
+            let mut kept = self.kept.lock().await;
+            let names: Vec<String> = kept
+                .iter()
+                .filter(|(_, r)| r.as_deref() == Some(run))
+                .map(|(n, _)| n.clone())
+                .collect();
+            for n in &names {
+                kept.remove(n);
+            }
+            names
+        };
         if !names.is_empty() {
             self.remove(&program, &names).await;
         }
@@ -429,9 +507,10 @@ impl ContainerSandbox {
         call: &SandboxCall<'_>,
         workspace: &Path,
         tool: &str,
+        run: Option<&str>,
     ) -> Result<CallOutcome, ToolError> {
         let name = self
-            .ensure(program, image, workspace, call.direct_network)
+            .ensure(program, image, workspace, call.direct_network, run)
             .await
             .map_err(ToolError::Runtime)?;
         let call_id = call_name();
@@ -549,7 +628,17 @@ impl ContainerSandbox {
                 Some(py) => Health::ready(
                     kind,
                     py,
-                    format!("Tools run in {label}: one container kept for each agent's folder."),
+                    match self.opts.persistence {
+                        Persistence::None => {
+                            format!("Tools run in {label}: a fresh container for each call.")
+                        }
+                        Persistence::Run => format!(
+                            "Tools run in {label}: one container for each run, removed when the run ends."
+                        ),
+                        Persistence::App => format!(
+                            "Tools run in {label}: one container kept for each agent's folder while Chummy runs."
+                        ),
+                    },
                 ),
                 None => Health::problem(kind, "The image's Python didn't say its version."),
             },
@@ -583,13 +672,28 @@ impl SandboxBackend for ContainerSandbox {
         Box::pin(self.remove_kept())
     }
 
+    fn end_run<'a>(&'a self, run: &'a str) -> BoxFut<'a, ()> {
+        Box::pin(async move {
+            if self.opts.persistence == Persistence::Run {
+                self.remove_run(&short_hash(run)).await;
+            }
+        })
+    }
+
     fn call<'a>(&'a self, call: SandboxCall<'a>) -> BoxFut<'a, Result<CallOutcome, ToolError>> {
         Box::pin(async move {
             let id = self.image_id().map_err(ToolError::Runtime)?;
             let program = self.program().map_err(ToolError::Runtime)?;
             let ws = call.jail.map(|j| j.root().to_path_buf());
-            // With a workspace: its kept container, when the tool is one of
-            // the installed ones (mounted at /tools).
+            // With a workspace and a container kept (for the run, or while
+            // Chummy runs): that container, when the tool is one of the
+            // installed ones (mounted at /tools).
+            let run = call.run.map(short_hash);
+            let keep = match self.opts.persistence {
+                Persistence::None => false,
+                Persistence::Run => run.is_some(),
+                Persistence::App => true,
+            };
             let tool = call
                 .tool_dir
                 .strip_prefix(&self.paths.installed)
@@ -597,8 +701,12 @@ impl SandboxBackend for ContainerSandbox {
                 .and_then(|rest| rest.to_str())
                 .filter(|t| !t.is_empty() && !t.contains(['/', '\\']))
                 .map(str::to_string);
-            if let (Some(ws), Some(tool)) = (ws.as_deref(), tool) {
-                return self.call_kept(&program, id, &call, ws, &tool).await;
+            if keep && let (Some(ws), Some(tool)) = (ws.as_deref(), tool) {
+                let run = match self.opts.persistence {
+                    Persistence::Run => run.as_deref(),
+                    _ => None,
+                };
+                return self.call_kept(&program, id, &call, ws, &tool, run).await;
             }
             let name = call_name();
             let mut cmd = clean_command(&program);
@@ -679,6 +787,13 @@ fn prepare_home(workspace: &Path) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+/// The first 16 hex digits of a SHA-256: names and labels for workspaces,
+/// settings and runs.
+fn short_hash(s: &str) -> String {
+    use sha2::Digest;
+    crate::lock::hex(&sha2::Sha256::digest(s))[..16].to_string()
 }
 
 /// A unique container name for one call.
@@ -792,7 +907,7 @@ mod tests {
     #[test]
     fn kept_containers_mount_the_workspace_tools_and_runner_only() {
         let b = sandbox();
-        let a = b.keep_args("k", Path::new("/ws"), false, ("w", "c"));
+        let a = b.keep_args("k", Path::new("/ws"), false, ("w", "c", None));
         let joined = a.join(" ");
         for must in [
             "run -d --init --rm",
@@ -822,28 +937,65 @@ mod tests {
             !joined.contains(" -i "),
             "kept containers aren't attached: {joined}"
         );
+        assert!(!joined.contains(LABEL_RUN), "{joined}");
+        // Kept for a run: labelled with it, otherwise the same.
+        let r = b.keep_args("k", Path::new("/ws"), false, ("w", "c", Some("r1")));
+        let rj = r.join(" ");
+        assert!(
+            rj.contains("--label com.friendlylabz.chummy.run=r1"),
+            "{rj}"
+        );
+        assert!(
+            rj.contains("--label com.friendlylabz.chummy=workspace"),
+            "{rj}"
+        );
+        assert_eq!(r.len(), a.len() + 2);
+    }
+
+    #[test]
+    fn persistence_defaults_to_a_container_per_call() {
+        assert_eq!(ContainerOptions::default().persistence, Persistence::None);
+        // Settings saved before the choice existed read as the default.
+        let old: ContainerOptions =
+            serde_json::from_str(r#"{"engine":"docker","image":"python:3.14-slim"}"#).unwrap();
+        assert_eq!(old.persistence, Persistence::None);
+        let run: ContainerOptions = serde_json::from_str(r#"{"persistence":"run"}"#).unwrap();
+        assert_eq!(run.persistence, Persistence::Run);
+        assert_eq!(
+            serde_json::to_value(Persistence::App).unwrap(),
+            serde_json::json!("app")
+        );
+        assert_eq!(Persistence::None.label(), "Don't persist");
     }
 
     #[test]
     fn kept_containers_change_with_their_settings() {
         let b = sandbox();
         let img = "sha256:0123456789abcdef0123456789abcdef";
-        let (name, ws, config) = b.kept_name(img, Path::new("/ws"), false);
+        let (name, ws, config) = b.kept_name(img, Path::new("/ws"), false, None);
         assert!(name.starts_with("chummy-ws-") && name.contains(&ws) && name.contains(&config));
         // Same settings, same container.
-        assert_eq!(b.kept_name(img, Path::new("/ws"), false).0, name);
+        assert_eq!(b.kept_name(img, Path::new("/ws"), false, None).0, name);
         // Another workspace, the network, the image or the limits: another.
-        let (other_ws, ws2, _) = b.kept_name(img, Path::new("/ws2"), false);
+        let (other_ws, ws2, _) = b.kept_name(img, Path::new("/ws2"), false, None);
         assert!(other_ws != name && ws2 != ws);
         // The direct-network one is another container with the same settings.
-        let (online, ws3, c3) = b.kept_name(img, Path::new("/ws"), true);
+        let (online, ws3, c3) = b.kept_name(img, Path::new("/ws"), true, None);
         assert!(online != name && ws3 == ws && c3 == config);
-        assert_ne!(b.kept_name("sha256:other", Path::new("/ws"), false).0, name);
+        assert_ne!(
+            b.kept_name("sha256:other", Path::new("/ws"), false, None).0,
+            name
+        );
         let mut opts = b.opts.clone();
         opts.memory_mb = 4096;
         let bigger = ContainerSandbox::new(opts, ToolPaths::new("/chummy/tools")).unwrap();
-        let (n4, ws4, c4) = bigger.kept_name(img, Path::new("/ws"), false);
+        let (n4, ws4, c4) = bigger.kept_name(img, Path::new("/ws"), false, None);
         assert!(n4 != name && ws4 == ws && c4 != config);
+        // Each run has its own, with the same settings.
+        let (r1, ws5, c5) = b.kept_name(img, Path::new("/ws"), false, Some("aa"));
+        let (r2, _, _) = b.kept_name(img, Path::new("/ws"), false, Some("bb"));
+        assert!(r1.starts_with("chummy-run-aa-") && r1 != r2 && r1 != name);
+        assert!(ws5 == ws && c5 == config);
     }
 
     #[test]

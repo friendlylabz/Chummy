@@ -13,8 +13,8 @@ use std::time::Duration;
 use chummy_sandbox::{Jail, Protected};
 use chummy_tools::host::Mode;
 use chummy_tools::sandbox::{
-    ContainerOptions, ContainerSandbox, OpenShellOptions, OpenShellSandbox, SandboxBackend,
-    SandboxCall, SandboxKind,
+    ContainerOptions, ContainerSandbox, OpenShellOptions, OpenShellSandbox, Persistence,
+    SandboxBackend, SandboxCall, SandboxKind,
 };
 use chummy_tools::{NetPolicy, ToolError, ToolPaths};
 use serde_json::{Value, json};
@@ -128,6 +128,7 @@ async fn call_direct(
         direct_network,
         timeout: Duration::from_secs(timeout),
         env: vec![("TZ".into(), "UTC".into())],
+        run: None,
     })
     .await
     .map(|o| o.result)
@@ -203,8 +204,11 @@ async fn container_runs_tools_locked_down() {
     // Cargo sets CARGO_MANIFEST_DIR for test runs: it must not leak in.
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
     let (_root, paths, tool) = paths();
+    // Kept while the app runs (the run-long and per-call choices are in
+    // `container_persistence_follows_the_setting`).
     let mut opts = ContainerOptions {
         image,
+        persistence: Persistence::App,
         ..Default::default()
     };
     let probe = ContainerSandbox::new(opts.clone(), paths.clone()).unwrap();
@@ -509,6 +513,160 @@ async fn container_runs_tools_locked_down() {
     );
     b2.remove_all_kept().await;
     assert!(kept().is_empty(), "kept containers left: {:?}", kept());
+}
+
+/// Runs `cmd` with run_shell in `b`, as part of `run`.
+async fn shell_call(
+    b: &ContainerSandbox,
+    shell: &Path,
+    jail: &Jail,
+    run: Option<&str>,
+    cmd: &str,
+) -> String {
+    text(
+        b.call(SandboxCall {
+            tool_dir: shell,
+            mode: Mode::Call(json!({ "command": cmd })),
+            jail: Some(jail),
+            network: NetPolicy::off("no"),
+            direct_network: false,
+            timeout: Duration::from_secs(30),
+            env: vec![],
+            run,
+        })
+        .await
+        .map(|o| o.result)
+        .unwrap(),
+    )
+}
+
+/// The containers Chummy keeps for `jail`'s folder (for runs or while it
+/// runs), sorted.
+fn kept_containers(jail: &Jail) -> Vec<String> {
+    use sha2::Digest;
+    let hex: String = sha2::Sha256::digest(jail.root().display().to_string())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let o = std::process::Command::new("docker")
+        .args([
+            "ps",
+            "-aq",
+            "--filter",
+            &format!("label=com.friendlylabz.chummy.workspace={}", &hex[..16]),
+        ])
+        .output()
+        .unwrap();
+    let mut v: Vec<String> = String::from_utf8_lossy(&o.stdout)
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    v.sort();
+    v
+}
+
+#[tokio::test]
+async fn container_persistence_follows_the_setting() {
+    let Ok(image) = std::env::var("CHUMMY_TEST_DOCKER_IMAGE") else {
+        eprintln!("skipping: set CHUMMY_TEST_DOCKER_IMAGE to a local image with Python 3.14");
+        return;
+    };
+    let (_root, paths, _) = paths();
+    let shell = paths.tool_dir("run_shell");
+    std::fs::create_dir_all(shell.join("site-packages")).unwrap();
+    std::fs::write(
+        shell.join("tool.py"),
+        include_str!("../builtin/run_shell.py"),
+    )
+    .unwrap();
+    let mut opts = ContainerOptions {
+        image,
+        ..Default::default()
+    };
+    opts.approved_id = Some(
+        ContainerSandbox::new(opts.clone(), paths.clone())
+            .unwrap()
+            .get_image(false)
+            .await
+            .expect("image on this computer"),
+    );
+    let sandbox = |p: Persistence| {
+        ContainerSandbox::new(
+            ContainerOptions {
+                persistence: p,
+                ..opts.clone()
+            },
+            paths.clone(),
+        )
+        .unwrap()
+    };
+    let sh = |b, jail, run, cmd| shell_call(b, &shell, jail, run, cmd);
+    // Don't persist (the default): a fresh container each call, HOME in its
+    // /tmp, nothing kept and nothing written to the folder.
+    let none = sandbox(Persistence::None);
+    let (ws, jail) = workspace();
+    let kept_containers = || kept_containers(&jail);
+    let before: Vec<String> = vec![];
+    let out = sh(&none, &jail, Some("run-a"), "echo t > /tmp/t; echo $HOME").await;
+    assert_eq!(out, "/tmp\n[exit code 0]", "{out}");
+    let out = sh(
+        &none,
+        &jail,
+        Some("run-a"),
+        "cat /tmp/t 2>/dev/null || echo gone",
+    )
+    .await;
+    assert_eq!(out, "gone\n[exit code 0]", "{out}");
+    assert!(!ws.path().join(".chummy-home").exists());
+    assert_eq!(kept_containers(), before, "nothing kept");
+
+    // Persist within run: a run's calls share a container; another run has
+    // its own; the end of a run removes its container only.
+    let run = sandbox(Persistence::Run);
+    let out = sh(&run, &jail, Some("run-a"), "echo a > /tmp/t; echo $HOME").await;
+    assert_eq!(out, "/workspace/.chummy-home\n[exit code 0]", "{out}");
+    let out = sh(&run, &jail, Some("run-a"), "cat /tmp/t").await;
+    assert_eq!(out, "a\n[exit code 0]", "{out}");
+    let out = sh(
+        &run,
+        &jail,
+        Some("run-b"),
+        "cat /tmp/t 2>/dev/null || echo gone",
+    )
+    .await;
+    assert_eq!(
+        out, "gone\n[exit code 0]",
+        "another run, another container: {out}"
+    );
+    let during = kept_containers();
+    assert_eq!(during.len(), before.len() + 2, "{during:?}");
+    run.end_run("run-a").await;
+    assert_eq!(kept_containers().len(), before.len() + 1);
+    let out = sh(
+        &run,
+        &jail,
+        Some("run-b"),
+        "cat /tmp/t 2>/dev/null || echo gone",
+    )
+    .await;
+    assert_eq!(
+        out, "gone\n[exit code 0]",
+        "run b's container is still there: {out}"
+    );
+    // A call outside any run gets a fresh container.
+    let out = sh(&run, &jail, None, "echo $HOME").await;
+    assert_eq!(out, "/tmp\n[exit code 0]", "{out}");
+    run.end_run("run-b").await;
+    assert_eq!(kept_containers(), before, "both runs' containers gone");
+
+    // Persist while app is running: the end of a run keeps it.
+    let app = sandbox(Persistence::App);
+    sh(&app, &jail, Some("run-c"), "echo c > /tmp/t").await;
+    app.end_run("run-c").await;
+    let out = sh(&app, &jail, Some("run-d"), "cat /tmp/t").await;
+    assert_eq!(out, "c\n[exit code 0]", "{out}");
+    app.close().await;
+    assert_eq!(kept_containers(), before, "closing removes it");
 }
 
 #[tokio::test]

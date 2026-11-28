@@ -19,13 +19,23 @@ release will say.
   answered by replying, the bot's commands show when you type `/`, and
   files are saved to the agent's `uploads/`. What people say while Chummy
   is off is picked up when it's back. Discord isn't end-to-end encrypted.
-- The **Container** sandbox keeps one container for each agent's folder
-  instead of starting a fresh one per call, so tool calls start about twice
-  as fast. The folder is still the only place it can write: programs' home
-  is `.chummy-home` there (git ignores it), so git settings and what they
-  install for the user (pip, cargo, npm) stay between calls. Anything a
-  call starts still stops when the call ends. The containers are removed
-  when Chummy quits.
+- The **Container** sandbox has a **Persistence** choice (Security and
+  Privacy → Sandbox):
+  - **Don't persist** (the default): a fresh container for every tool
+    call, as before.
+  - **Persist within run**: one container for each run, shared by its tool
+    calls and removed when the run ends (also when it's paused or stopped;
+    a resumed run starts a new one).
+  - **Persist while app is running**: one container for each agent's
+    folder, shared by its runs and removed when Chummy quits.
+
+  Kept containers start calls about twice as fast, and keep `/tmp` while
+  they live. Their programs' home is `.chummy-home` in the agent's folder
+  (git ignores it), so git settings and what programs install for you (pip,
+  cargo, npm) stay between calls. The folder is still the only place a
+  container can write, and anything a call starts stops when the call ends.
+- **Run shell command** (1.3.0) tells the model its home folder is kept only
+  when the sandbox keeps one.
 - Security and Privacy no longer says container calls never have a
   network: Run shell command's programs do when its Internet is on.
 

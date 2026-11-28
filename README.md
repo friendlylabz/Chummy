@@ -90,8 +90,9 @@ until you say so.
   can't escape.
 - **Tools are sandboxed, always.** Choose where they run: **Native**
   (CPython for WebAssembly, the default, nothing to install), **Container**
-  (a locked-down Docker or Podman container for each agent's folder, which
-  is the only place it can write) or **NVIDIA
+  (locked-down Docker or Podman containers, the agent's folder the only
+  place they can write; a fresh one per call, or kept for a run or while
+  Chummy runs) or **NVIDIA
   OpenShell**. There is no unsandboxed mode.
 - **Tools are off until you turn them on**, and so is internet access. Each
   agent has its own tool switchboard (on, ask first, internet, per tool),

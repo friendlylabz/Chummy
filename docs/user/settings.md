@@ -205,11 +205,21 @@ typing `/` lists the bot's commands (`/new`, `/status`, `/stop`…), and
   default).
 - **Ask before tools go online** (on by default).
 - **Sandbox**: where tool calls run. **Native** (built in, WebAssembly, the
-  default), **Container** (Docker or Podman, using the image you approve:
-  one locked-down container for each agent's folder, kept while Chummy runs;
-  the folder is the only place it can write, and programs' settings and
-  user installs go in `.chummy-home` there, so they stay between calls) or
-  **NVIDIA OpenShell**. See
+  default), **Container** (Docker or Podman, using the image you approve,
+  in locked-down containers whose only writable folder is the agent's) or
+  **NVIDIA OpenShell**. For Container, **Persistence** decides how long a
+  container lives:
+  - **Don't persist** (the default): a fresh container for every tool call.
+    Nothing is kept between calls except what tools write in the folder.
+  - **Persist within run**: one container for each run, shared by its tool
+    calls and removed when the run ends (also when it's paused or stopped).
+  - **Persist while app is running**: one container for each agent's folder,
+    shared by all its runs and removed when Chummy quits.
+
+  With either kept container, programs' settings and what they install for
+  you go in `.chummy-home` in the agent's folder (git ignores it), so they
+  stay between calls, and `/tmp` lasts as long as the container. Anything a
+  call starts still stops when the call ends. See
   [Security and threat model → Sandboxes](../dev/security.md#sandboxes-where-tools-run).
 - The Chummy folder in use, and how it's protected.
 

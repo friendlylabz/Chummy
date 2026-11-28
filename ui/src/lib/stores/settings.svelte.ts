@@ -20,7 +20,7 @@ class SettingsStore {
     logging: { runs: "verbose", encrypt: true, system: "info" },
     sandbox: {
       kind: "native",
-      container: { engine: "docker", program: "", image: "python:3.14-slim", approved_id: null, memory_mb: 1024, cpus: 2 },
+      container: { engine: "docker", program: "", image: "python:3.14-slim", approved_id: null, memory_mb: 1024, cpus: 2, persistence: "none" },
       openshell: { program: "", image: "" },
     },
   });

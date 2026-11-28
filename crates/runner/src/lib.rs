@@ -123,6 +123,38 @@ pub struct AgentHost<S: Services> {
     asks: Option<(AskBroker, Origin)>,
     time_zone: Option<String>,
     clients: tokio::sync::Mutex<HashMap<String, Client>>,
+    /// This run's key for the sandbox (unique to the run), so a sandbox that
+    /// keeps a container for a run can tell runs apart.
+    run_key: String,
+    /// The sandbox this run's tools last ran in, told when the run ends.
+    sandbox_used: std::sync::Mutex<Option<Arc<dyn SandboxBackend>>>,
+}
+
+/// A key no other run has, in this process or an earlier one.
+fn new_run_key() -> String {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    format!("run-{}-{nanos}-{n}", std::process::id())
+}
+
+impl<S: Services> Drop for AgentHost<S> {
+    /// The run is over (it finished, stopped, failed or paused): the
+    /// sandbox removes what it kept for it.
+    fn drop(&mut self) {
+        let used = self
+            .sandbox_used
+            .get_mut()
+            .map(Option::take)
+            .unwrap_or_else(|e| e.into_inner().take());
+        if let (Some(b), Ok(rt)) = (used, tokio::runtime::Handle::try_current()) {
+            let key = std::mem::take(&mut self.run_key);
+            rt.spawn(async move { b.end_run(&key).await });
+        }
+    }
 }
 
 /// Upper-cases the first letter, for errors shown as sentences.
@@ -197,6 +229,8 @@ impl<S: Services> AgentHost<S> {
             asks: setup.asks,
             time_zone: setup.time_zone,
             clients: Default::default(),
+            run_key: new_run_key(),
+            sandbox_used: Default::default(),
         }
     }
 
@@ -460,6 +494,7 @@ impl<S: Services> Host for AgentHost<S> {
             });
         };
         let backend = self.services.sandbox().await?;
+        *self.sandbox_used.lock().unwrap_or_else(|e| e.into_inner()) = Some(backend.clone());
         let sandbox = backend.kind().label();
         let env = self
             .time_zone
@@ -474,9 +509,12 @@ impl<S: Services> Host for AgentHost<S> {
             &paths,
             name,
             arguments,
-            self.jail.as_ref(),
-            policy,
-            env,
+            chummy_tools::ToolCallIn {
+                jail: self.jail.as_ref(),
+                network: policy,
+                env,
+                run: Some(&self.run_key),
+            },
         )
         .await
         .map_err(|e| {
@@ -794,6 +832,51 @@ mod tests {
             time_zone: None,
             usage: None,
         }
+    }
+
+    /// A sandbox that records which runs it was told have ended.
+    #[derive(Default)]
+    struct Recorder(std::sync::Mutex<Vec<String>>);
+
+    impl SandboxBackend for Recorder {
+        fn kind(&self) -> chummy_tools::SandboxKind {
+            chummy_tools::SandboxKind::Container
+        }
+        fn check(&self) -> chummy_tools::sandbox::BoxFut<'_, Health> {
+            Box::pin(async { Health::unknown(chummy_tools::SandboxKind::Container) })
+        }
+        fn call<'a>(
+            &'a self,
+            _: chummy_tools::sandbox::SandboxCall<'a>,
+        ) -> chummy_tools::sandbox::BoxFut<
+            'a,
+            Result<chummy_tools::CallOutcome, chummy_tools::ToolError>,
+        > {
+            Box::pin(async { Err(chummy_tools::ToolError::Runtime("not here".into())) })
+        }
+        fn end_run<'a>(&'a self, run: &'a str) -> chummy_tools::sandbox::BoxFut<'a, ()> {
+            Box::pin(async move { self.0.lock().unwrap().push(run.to_string()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn the_sandbox_hears_when_a_run_ends() {
+        let rec = Arc::new(Recorder::default());
+        let a = AgentHost::new(Arc::new(NoServices), all_on());
+        let b = AgentHost::new(Arc::new(NoServices), all_on());
+        let (ka, kb) = (a.run_key.clone(), b.run_key.clone());
+        assert_ne!(ka, kb, "each run has its own key");
+        // Only a run whose tools used the sandbox tells it.
+        *a.sandbox_used.lock().unwrap() = Some(rec.clone());
+        drop(a);
+        drop(b);
+        for _ in 0..50 {
+            if !rec.0.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(*rec.0.lock().unwrap(), vec![ka]);
     }
 
     fn all_on() -> AgentSetup {

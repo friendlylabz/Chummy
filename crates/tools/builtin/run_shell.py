@@ -5,7 +5,7 @@
 # [tool.chummy]
 # name = "run_shell"
 # title = "Run shell command"
-# version = "1.2.0"
+# version = "1.3.0"
 # network = true
 # timeout = 120
 # risky = true
@@ -18,11 +18,13 @@ programs, so it needs a sandbox that has them: Container or OpenShell. In
 the Native (WebAssembly) sandbox it's shown greyed out and never offered.
 
 It still runs inside that sandbox: only the workspace is there, and whatever
-the image has installed is what's available. In the Container sandbox each
-agent's folder keeps one container, and HOME is `.chummy-home` in the
+the image has installed is what's available. In the Container sandbox, the
+Persistence setting decides how long a container lives: each call gets a
+fresh one (the default, with HOME in its /tmp), or a container is kept for
+the run or while Chummy runs, with HOME at `.chummy-home` in the
 workspace, so git settings and what's installed for the user (pip --user,
-cargo install, npm -g) stay between calls; nothing a call starts outlives
-it. There's no network unless the
+cargo install, npm -g) stay between calls. Either way, nothing a call
+starts outlives it. There's no network unless the
 tool's Internet switch is on (off by default). Then, in the Container
 sandbox, the programs it starts get the container engine's ordinary
 network: git, pip, npm and curl work, and Chummy can't check where they
@@ -68,7 +70,7 @@ def cut(text):
 
 @chummy.tool
 def run_shell(command: str) -> str:
-    """Run a real shell command in the workspace with sh -c: any program installed in the sandbox (git, make, compilers, test runners…). Nothing outside the workspace; HOME is kept between calls, but processes it starts end with the call. No network unless the user turned on this tool's internet access; then programs like git, pip and curl can go online.
+    """Run a real shell command in the workspace with sh -c: any program installed in the sandbox (git, make, compilers, test runners…). Nothing outside the workspace; depending on the sandbox's settings HOME may be kept between calls, but processes it starts end with the call. No network unless the user turned on this tool's internet access; then programs like git, pip and curl can go online.
 
     command: the command line, like  make test  or  ls -la src | head
     """
