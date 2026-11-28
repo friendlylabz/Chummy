@@ -15,7 +15,7 @@
 use std::path::Path;
 
 use chummy_tools::sandbox::container::{short_id, valid_image};
-use chummy_tools::sandbox::{ContainerEngine, ContainerOptions};
+use chummy_tools::sandbox::{ContainerEngine, ContainerOptions, Persistence};
 use chummy_tools::{Health, SandboxKind, SandboxSettings};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -178,6 +178,7 @@ pub struct ContainerChoice {
     pub image: String,
     pub memory_mb: u32,
     pub cpus: f64,
+    pub persistence: Persistence,
 }
 
 #[tauri::command]
@@ -204,6 +205,7 @@ pub async fn set_container_options(
             image,
             memory_mb: choice.memory_mb,
             cpus: choice.cpus,
+            persistence: choice.persistence,
             program: c.program.clone(),
             approved_id: c.approved_id.clone(),
         }

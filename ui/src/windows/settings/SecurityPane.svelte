@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { commands, errorText, type AppInfo, type ContainerEngine, type ProgramFor, type SandboxKind } from "$lib/ipc";
+  import { commands, errorText, type AppInfo, type ContainerEngine, type Persistence, type ProgramFor, type SandboxKind } from "$lib/ipc";
   import { settings } from "$lib/stores/settings.svelte";
   import { sandbox } from "$lib/stores/sandbox.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
@@ -57,7 +57,9 @@
   const choose = (k: SandboxKind) => act("kind", () => commands.setSandboxKind(k));
   const check = () => act("check", () => commands.checkSandbox());
 
-  function saveContainer(patch: Partial<{ engine: ContainerEngine; image: string; memory_mb: number; cpus: number }>) {
+  function saveContainer(
+    patch: Partial<{ engine: ContainerEngine; image: string; memory_mb: number; cpus: number; persistence: Persistence }>,
+  ) {
     const c = cfg.container;
     return act("container", () =>
       commands.setContainerOptions({
@@ -65,10 +67,18 @@
         image: c.image,
         memory_mb: c.memory_mb,
         cpus: c.cpus,
+        persistence: c.persistence,
         ...patch,
       }),
     );
   }
+
+  /** What each choice keeps, for the row under the dropdown. */
+  const persistenceText: Record<Persistence, string> = {
+    none: "A fresh container for every tool call, removed when the call ends.",
+    run: "One container for each run, shared by its tool calls and removed when the run ends (or is paused or stopped).",
+    app: "One container for each agent's folder, shared by all its runs and removed when Chummy quits.",
+  };
 
   const program = (which: ProgramFor) => act("program", () => commands.chooseSandboxProgram(which));
   const autoProgram = (which: ProgramFor) => act("program", () => commands.clearSandboxProgram(which));
@@ -250,6 +260,22 @@
       </div>
       <div class="row">
         <div>
+          <div class="row-title">Persistence</div>
+          <div class="row-sub">{persistenceText[cfg.container.persistence]}</div>
+        </div>
+        <select
+          value={cfg.container.persistence}
+          aria-label="Persistence"
+          disabled={!!busy}
+          onchange={(e) => saveContainer({ persistence: e.currentTarget.value as Persistence })}
+        >
+          <option value="none">Don't persist</option>
+          <option value="run">Persist within run</option>
+          <option value="app">Persist while app is running</option>
+        </select>
+      </div>
+      <div class="row">
+        <div>
           <div class="row-title">Limits per call</div>
           <div class="row-sub">Memory and processor time each tool call may use.</div>
         </div>
@@ -274,11 +300,16 @@
       </div>
     </div>
     <p class="faint xs note">
-      Each agent's folder gets one container, kept while Chummy runs and removed when it quits. Its only writable
-      folder is the agent's (plus a small temporary one in memory); system files are read-only, all Linux capabilities
-      are dropped and there's no privilege escalation. Programs keep their settings and what they install for
-      themselves in <span class="mono">.chummy-home</span> there, so those stay between calls; anything a call starts
-      stops when it ends. No network, except Run shell command's programs when you turn its Internet on for an agent.
+      A container's only writable folder is the agent's (plus a small temporary one in memory); system files are
+      read-only, all Linux capabilities are dropped and there's no privilege escalation.
+      {#if cfg.container.persistence === "none"}
+        Nothing is kept between calls except what tools write in the agent's folder.
+      {:else}
+        Programs keep their settings and what they install for themselves in
+        <span class="mono">.chummy-home</span> in the agent's folder, so those stay; the temporary folder lasts as long as
+        the container. Anything a call starts stops when the call ends.
+      {/if}
+      No network, except Run shell command's programs when you turn its Internet on for an agent.
     </p>
   {:else if cfg.kind === "openshell"}
     <div class="card rows">

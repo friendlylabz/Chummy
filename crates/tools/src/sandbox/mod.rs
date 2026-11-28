@@ -47,7 +47,7 @@ use crate::net::NetPolicy;
 use crate::python::ToolPaths;
 use crate::{ToolError, ToolResult};
 
-pub use container::{ContainerEngine, ContainerOptions, ContainerSandbox};
+pub use container::{ContainerEngine, ContainerOptions, ContainerSandbox, Persistence};
 pub use native::NativeSandbox;
 pub use openshell::{OpenShellOptions, OpenShellSandbox};
 
@@ -167,6 +167,10 @@ pub struct SandboxCall<'a> {
     /// Extra environment variables (e.g. `TZ`). The host's own environment
     /// is never passed through.
     pub env: Vec<(String, String)>,
+    /// The run this call is part of (a key unique to the run), for a
+    /// sandbox that keeps something for the length of a run. `None`: not
+    /// part of a run.
+    pub run: Option<&'a str>,
 }
 
 /// What the `CHUMMY_NETWORK` variable tells a tool about its call:
@@ -198,6 +202,13 @@ pub trait SandboxBackend: Send + Sync {
     fn close(&self) -> BoxFut<'_, ()> {
         Box::pin(async {})
     }
+
+    /// The run `run` (the key its calls gave) has ended: removes what was
+    /// kept for it.
+    fn end_run<'a>(&'a self, run: &'a str) -> BoxFut<'a, ()> {
+        let _ = run;
+        Box::pin(async {})
+    }
 }
 
 /// Why a tool can't run in a sandbox with this health, or `None` if it can.
@@ -222,6 +233,17 @@ pub fn unusable(m: &ToolManifest, health: &Health) -> Option<String> {
     None
 }
 
+/// Where and how one tool call runs, for [`run_tool`].
+pub struct ToolCallIn<'a> {
+    /// The agent's workspace (`None`: nothing is mounted).
+    pub jail: Option<&'a Jail>,
+    pub network: NetPolicy,
+    /// Extra environment variables (e.g. `TZ`).
+    pub env: Vec<(String, String)>,
+    /// The run the call is part of (see [`SandboxCall::run`]).
+    pub run: Option<&'a str>,
+}
+
 /// Calls an installed tool in `backend`. Problems the tool reports (a
 /// missing file, bad arguments) come back as an error result for the model;
 /// only sandbox failures are `Err`.
@@ -230,9 +252,12 @@ pub async fn run_tool(
     paths: &ToolPaths,
     name: &str,
     args: serde_json::Value,
-    jail: Option<&Jail>,
-    network: NetPolicy,
-    env: Vec<(String, String)>,
+    ToolCallIn {
+        jail,
+        network,
+        env,
+        run,
+    }: ToolCallIn<'_>,
 ) -> Result<ToolResult, ToolError> {
     let m = manifest(paths, name).ok_or_else(|| ToolError::NotInstalled(name.into()))?;
     verify(paths, &m)?;
@@ -253,6 +278,7 @@ pub async fn run_tool(
             direct_network: direct,
             timeout: Duration::from_secs(m.timeout_secs as u64),
             env,
+            run,
         })
         .await?;
     Ok(crate::to_result(out))

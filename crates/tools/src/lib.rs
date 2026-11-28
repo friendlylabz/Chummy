@@ -42,7 +42,8 @@ pub use meta::{ToolMeta, parse_meta};
 pub use net::NetPolicy;
 pub use python::{PYTHON_VERSION, PythonInfo, ToolPaths, install_python_from, python_status};
 pub use sandbox::{
-    Health, SandboxBackend, SandboxCall, SandboxKind, SandboxSettings, run_tool, unusable,
+    Health, SandboxBackend, SandboxCall, SandboxKind, SandboxSettings, ToolCallIn, run_tool,
+    unusable,
 };
 
 #[derive(Debug, thiserror::Error)]

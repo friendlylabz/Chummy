@@ -905,6 +905,8 @@ export interface ToolsStatus {
 
 export type SandboxKind = "native" | "container" | "openshell";
 export type ContainerEngine = "docker" | "podman";
+/** How long a container lives: each call, each run, or while Chummy runs. */
+export type Persistence = "none" | "run" | "app";
 export interface SandboxSettings {
   kind: SandboxKind;
   container: {
@@ -916,6 +918,7 @@ export interface SandboxSettings {
     approved_id: string | null;
     memory_mb: number;
     cpus: number;
+    persistence: Persistence;
   };
   openshell: { program: string; image: string };
 }
@@ -1124,7 +1127,7 @@ const mock = {
     logging: { runs: "verbose", encrypt: true, system: "info" },
     sandbox: {
       kind: "native",
-      container: { engine: "docker", program: "", image: "python:3.14-slim", approved_id: null, memory_mb: 1024, cpus: 2 },
+      container: { engine: "docker", program: "", image: "python:3.14-slim", approved_id: null, memory_mb: 1024, cpus: 2, persistence: "none" },
       openshell: { program: "", image: "" },
     },
   } as Settings,
@@ -1354,7 +1357,7 @@ export const commands = {
   checkSandbox: () => call<SandboxHealth>("check_sandbox", undefined, mockHealth),
   /** Asks natively when switching to Container or OpenShell. False: cancelled. */
   setSandboxKind: (kind: SandboxKind) => call<boolean>("set_sandbox_kind", { kind }, () => true),
-  setContainerOptions: (choice: { engine: ContainerEngine; image: string; memory_mb: number; cpus: number }) =>
+  setContainerOptions: (choice: { engine: ContainerEngine; image: string; memory_mb: number; cpus: number; persistence: Persistence }) =>
     call<void>("set_container_options", { choice }),
   /** Downloads the image (pull) or uses the local copy; asks first. */
   getContainerImage: (pull: boolean) => call<boolean>("get_container_image", { pull }, () => false),

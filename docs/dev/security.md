@@ -84,7 +84,7 @@ app, chosen in **Settings → Security and Privacy → Sandbox**. The default is
 | Sandbox | What runs a tool call | Real programs | Needs |
 |---|---|---|---|
 | **Native** (default) | CPython 3.14 for WebAssembly under Wasmtime, built into Chummy | no | nothing (the WebAssembly Python comes with Chummy) |
-| **Container** | a locked-down Docker or Podman container kept for each agent's folder | yes, whatever the image has | Docker or Podman already installed and running |
+| **Container** | a locked-down Docker or Podman container: fresh per call, or kept for a run or per agent's folder | yes, whatever the image has | Docker or Podman already installed and running |
 | **OpenShell** | an NVIDIA OpenShell sandbox, kept per workspace | yes, whatever its image has | the `openshell` program and a working OpenShell gateway |
 
 Chummy never installs Docker, Podman or OpenShell, and never suggests one on
@@ -136,17 +136,29 @@ preopened; WASI has no sockets and no way to start processes.
 
 ### Container
 
-**One container per agent's folder**, started at its first call (`docker run
--d --init --rm`) and kept while Chummy runs; each call is `docker exec -i` in
-it, which also makes calls quicker (about 90 ms instead of 180 ms to start,
-measured). What that means:
+**How long a container lives** is the **Persistence** setting
+(`sandbox.container.persistence`):
 
-- **Only the workspace is writable** (plus `/tmp`, in memory). `HOME` is
-  `.chummy-home` in the workspace, so what programs keep in it (git
-  settings, `pip install --user`, `cargo install`, npm with its prefix
-  there, caches) stays between calls, and survives Chummy quitting. That
-  folder holds a `.gitignore` of `*`, so git ignores it. System packages
-  can't be installed (the root is read-only): they belong in the image.
+| Persistence | Container | Removed |
+|---|---|---|
+| **Don't persist** (`none`, the default) | a fresh `docker run --rm -i` for each call, `HOME` in its `/tmp` | when the call ends |
+| **Persist within run** (`run`) | one per run and folder, `docker run -d --init --rm` at the run's first call; each call is `docker exec -i` in it | when the run ends: finishes, fails, is stopped or is paused (a resumed run starts a new one) |
+| **Persist while app is running** (`app`) | one per folder, shared by its runs (and by agents sharing the folder) | when Chummy quits, or the sandbox's settings change |
+
+A run knows its end because each run's tool host has a key unique to the
+run (`AgentHost::run_key`), passed with every call (`SandboxCall::run`);
+when the host is dropped at the end of the run it calls the sandbox's
+`end_run`, which removes that run's containers (labelled
+`com.friendlylabz.chummy.run=<hash>`). Kept containers start calls quicker
+(about 90 ms instead of 180 ms, measured). What keeping one means:
+
+- **Only the workspace is writable** (plus `/tmp`, in memory, which lasts
+  as long as the container). In a kept container `HOME` is `.chummy-home`
+  in the workspace, so what programs keep in it (git settings, `pip install
+  --user`, `cargo install`, npm with its prefix there, caches) stays between
+  calls, and survives the container and Chummy quitting. That folder holds
+  a `.gitignore` of `*`, so git ignores it. System packages can't be
+  installed (the root is read-only): they belong in the image.
 - **Nothing a call starts outlives it.** The runner makes the call its own
   process group and stops what's left of it when the call ends; a call past
   its time limit has its process group killed (the container stays).
@@ -155,14 +167,16 @@ measured). What that means:
 - **Offline and online calls never share a container**: a call with a
   direct network (below) runs in a second container for the same folder.
 - **Settings changes replace containers**: a container's name carries a
-  hash of the folder and of everything it was started with (image ID,
-  limits, user, mounts); a call finds and removes the folder's containers
-  started with other settings. Leaving the Container sandbox removes the
-  old ones, and quitting Chummy removes every container labelled
-  `com.friendlylabz.chummy=workspace`. Agents sharing a folder share its
-  container.
-- Calls without a workspace (reading a tool's description) still get a
-  fresh `docker run --rm -i` each.
+  hash of the folder (and of the run, for a run's) and of everything it was
+  started with (image ID, limits, user, mounts); a call finds and removes
+  the folder's containers started with other settings. Changing any
+  container setting (Persistence included) or leaving the Container sandbox
+  removes the old sandbox's containers, and quitting Chummy removes every
+  container labelled `com.friendlylabz.chummy=workspace` (run containers
+  too, so a crash's leftovers go then). With **Persist while app is
+  running**, agents sharing a folder share its container.
+- Calls without a workspace (reading a tool's description), and calls that
+  aren't part of a run, always get a fresh `docker run --rm -i`.
 
 Every container has:
 
@@ -185,10 +199,13 @@ Every container has:
   image nothing changes until you approve again. Changing the name or the
   engine clears the approval.
 
-Tested with real Docker: HOME and `/tmp` kept between calls, a background
-process gone after its call, a timed-out call's processes gone with the
-container still working, offline and online containers side by side, new
-limits replacing a folder's containers, and closing removing them.
+Tested with real Docker: for each choice, what's kept (a fresh `/tmp` and
+`HOME` per call by default; a run's calls sharing one container and another
+run getting its own; the end of a run removing its container only; the
+app-long container outliving runs), a background process gone after its
+call, a timed-out call's processes gone with the container still working,
+offline and online containers side by side, new limits replacing a folder's
+containers, and closing removing them.
 
 ### OpenShell
 
@@ -516,8 +533,10 @@ it. What was checked:
   set with a native file picker and is refused inside any agent's workspace
   (where a tool could replace it) or the Chummy folder. Its environment is
   reduced to what the engine needs.
-- **Containers.** One kept per agent's folder, the folder its only writable
-  place (HOME in `.chummy-home` there), nothing a call starts outliving it.
+- **Containers.** Fresh per call by default, or kept for a run or while
+  Chummy runs (Persistence); the folder is always the only writable place
+  (a kept container's HOME is `.chummy-home` there), and nothing a call
+  starts outlives it.
   `--network none`, read-only root, all capabilities dropped,
   `no-new-privileges`, `--ipc none`, process/memory/CPU limits, no engine
   logs, only the workspace (rw) and the tools and runner (ro) mounted, never
