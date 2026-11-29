@@ -523,9 +523,13 @@ fn emitter<P: Platform>(guard: &RunGuard<P>) -> impl FnMut(Event) + Send + use<P
     let p = guard.p.clone();
     let run_id = guard.run_id.clone();
     let log = guard.log.clone();
-    let (pane, said) = match lock(&p.session().runs).get(&run_id) {
-        Some(r) => (Some(r.pane.clone()), Some(r.said.clone())),
-        None => (None, None),
+    let (pane, said, live) = match lock(&p.session().runs).get(&run_id) {
+        Some(r) => (
+            Some(r.pane.clone()),
+            Some(r.said.clone()),
+            Some(r.live.clone()),
+        ),
+        None => (None, None, None),
     };
     move |event| {
         if let Some(l) = &log {
@@ -540,6 +544,9 @@ fn emitter<P: Platform>(guard: &RunGuard<P>) -> impl FnMut(Event) + Send + use<P
         }
         if let (Event::Reply { text, .. }, Some(said)) = (&event, &said) {
             Said::push(&mut lock(said), "assistant", text);
+        }
+        if let Some(live) = &live {
+            lock(live).see(&event);
         }
         p.emit(Update::RunEvent(RunEvent {
             run_id: run_id.clone(),
@@ -607,6 +614,7 @@ fn start<P: Platform>(p: &P, launch: Launch<P::Services>) {
         resumed_ms: earlier_ms,
         pane: Default::default(),
         said: Default::default(),
+        live: Default::default(),
     };
     // However the run ends (even by a panic), it leaves the run list, so
     // the agent never stays "still working".
@@ -753,6 +761,7 @@ pub async fn run_job<P: Platform>(p: &P, req: &RunRequest) -> RunResult {
             resumed_ms: 0,
             pane: Default::default(),
             said: Default::default(),
+            live: Default::default(),
         },
         RunMeta {
             agent_name: Some(agent.name.clone()),

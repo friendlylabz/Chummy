@@ -24,6 +24,7 @@
     "allow-test-run",
     "allow-stop-run",
     "allow-list-runs",
+    "allow-run-live",
     "allow-tools-status",
     "allow-sandbox-status",
     "allow-list-asks",

@@ -99,6 +99,33 @@ class ChatStore {
     }
   }
 
+  /** Names a chat. Returns whether it worked. */
+  async rename(chatId: string, title: string) {
+    if (!this.agentId) return false;
+    this.error = "";
+    try {
+      await commands.renameChat(this.agentId, chatId, title);
+      return true;
+    } catch (e) {
+      this.error = errorText(e);
+      return false;
+    }
+  }
+
+  /** A run whose response the chat should bring into view (from the
+   *  Sessions panel); the chat clears it once it has. */
+  focus = $state<{ runId: string } | null>(null);
+  private focusTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Asks the open chat to show a run's response (when it's in it). */
+  focusRun(runId: string) {
+    this.focus = { runId };
+    // A response that isn't there (deleted, or the chat was cleared) isn't
+    // waited for long.
+    clearTimeout(this.focusTimer);
+    this.focusTimer = setTimeout(() => (this.focus = null), 5000);
+  }
+
   async remove(chatId: string) {
     if (!this.agentId) return;
     try {

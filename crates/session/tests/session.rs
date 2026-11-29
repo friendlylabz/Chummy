@@ -320,10 +320,21 @@ async fn a_paused_run_carries_on_as_one_response() {
     let run = chummy_session::send_message(&p, "a1", &c, "the report").unwrap();
     until("the question", || !p.session().asks.pending().is_empty()).await;
 
+    // What a window opening now gets: the block waiting on the user, and
+    // the states so far.
+    let live = p.session().live(&run).unwrap();
+    assert!(live.live.waiting && !live.pausing, "{live:?}");
+    assert!(
+        live.live.block.is_some() && !live.live.label.is_empty(),
+        "{live:?}"
+    );
+    assert!(!live.live.blocks.is_empty());
+
     // Paused while it waits on the user: the question is cut short and
     // asked again on resuming.
     chummy_session::pause_run(&p, &run).unwrap();
     until("the pause", || finished(&p, &run) == 1).await;
+    assert!(p.session().live(&run).is_none(), "not running");
     assert!(p.session().is_paused("a1", &c));
     // Paused runs aren't among the recent ones: they're paused runs.
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
