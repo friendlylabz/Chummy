@@ -174,6 +174,18 @@ export function timeline(entries: LogEntry[], blocks: BlockInfo[] = []): Timelin
       case "answered":
         items.push({ ...base, group: "you", at: e.at, depth: depthOf(e.block), block: e.block, title: "Wait ended", preview: "", haystack: e.block.toLowerCase() });
         return;
+      case "interjected":
+        items.push({
+          ...base,
+          group: "you",
+          at: e.at,
+          depth: depthOf(e.block),
+          block: e.block,
+          title: e.notes.length === 1 ? "Your note" : `Your ${e.notes.length} notes`,
+          preview: oneLine(e.notes.join(" · ")),
+          haystack: [e.block, ...e.notes].join("\n").toLowerCase(),
+        });
+        return;
       case "reply":
         items.push({
           ...base,
@@ -222,6 +234,8 @@ export function entryOf(e: FlowEvent): LogEntry | null {
       return { type: "answered", at, block: e.block };
     case "reply":
       return { type: "reply", at, block: e.block, text: e.text };
+    case "interjected":
+      return { type: "interjected", at, block: e.block, notes: e.notes };
     default:
       return null;
   }

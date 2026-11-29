@@ -284,6 +284,18 @@ pub fn resume_run(app: AppHandle, agent_id: String, chat_id: String) -> CmdResul
     session::resume_run(&AppPlatform::new(&app), &agent_id, &chat_id)
 }
 
+/// Sends a note to the run going on in a chat, or to its paused run (for
+/// when it carries on). Its Interjections block adds it to the conversation.
+#[tauri::command]
+pub fn interject(
+    app: AppHandle,
+    agent_id: String,
+    chat_id: String,
+    note: String,
+) -> CmdResult<session::Interjected> {
+    session::interject(&AppPlatform::new(&app), &agent_id, &chat_id, &note)
+}
+
 /// Throws away a chat's paused run, after asking. Returns whether it did.
 #[tauri::command]
 pub async fn discard_paused(

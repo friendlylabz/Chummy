@@ -62,6 +62,34 @@ fn loop_file(ask: bool) -> LoopFile {
     }
 }
 
+/// message → a question → the answer as an exchange → Interjections (the
+/// notes sent during the run) → the exchange's transcript as the reply.
+fn noted_loop() -> LoopFile {
+    use serde_json::json as j;
+    LoopFile {
+        blocks: vec![
+            block("in", "input", j!({})),
+            block("ask", "ask_user", j!({ "prompt": "Which one?" })),
+            block("ex", "exchange", j!({})),
+            block("note", "interject", j!({ "format": "NOTE: _INPUT_" })),
+            block(
+                "read",
+                "read_exchange",
+                j!({ "role": "any", "system_in_transcript": false }),
+            ),
+            block("out", "output", j!({})),
+        ],
+        links: vec![
+            Link::new(("in", "out"), ("ask", "in")),
+            Link::new(("ask", "out"), ("ex", "in")),
+            Link::new(("ex", "out"), ("note", "in")),
+            Link::new(("note", "out"), ("read", "in")),
+            Link::new(("read", "all"), ("out", "in")),
+        ],
+        ..LoopFile::new("noted")
+    }
+}
+
 fn agent(id: &str, name: &str, loop_id: &str) -> BundleAgent {
     BundleAgent {
         id: id.into(),
@@ -109,6 +137,8 @@ fn setup() -> Setup {
     c.loops.insert("asker".into(), loop_file(true));
     c.agents.push(agent("echoer", "Echoer", "echo"));
     c.agents.push(agent("asker", "Asker", "asker"));
+    c.loops.insert("noted".into(), noted_loop());
+    c.agents.push(agent("noter", "Noter", "noted"));
     c.channels.terminal.enabled = true;
     let bundle = tmp.path().join("test.chummyd");
     std::fs::write(&bundle, chummy_bundle::seal(&c, PASSWORD).unwrap()).unwrap();
@@ -248,6 +278,57 @@ fn a_conversation_carries_on_across_restarts() {
     d.expect("Talking to Echoer");
     d.send("/status");
     d.expect("Nothing is running");
+    d.quit();
+}
+
+#[test]
+fn notes_sent_to_a_paused_run_reach_it_when_it_carries_on() {
+    if privileged() {
+        return;
+    }
+    let s = setup();
+    if !temp_is_usable(s.bundle.parent().unwrap()) {
+        return;
+    }
+    let mut d = Daemon::start(&s);
+    d.expect("Talking to Echoer");
+    // An agent whose loop has no Interjections block says so.
+    d.send("/agent asker");
+    d.expect("Now talking to Asker");
+    d.send("the report");
+    d.expect("Asker: Which one?");
+    d.send("/interject hurry");
+    d.expect("no Interjections block");
+    d.send("/stop");
+    d.expect("Stopping");
+
+    d.send("/agent noter");
+    d.expect("Now talking to Noter");
+    d.send("/interject too early");
+    d.expect("Nothing is running or paused");
+    d.send("the report");
+    d.expect("Noter: Which one?");
+    d.send("/pause");
+    d.expect("Pausing");
+    d.expect("Paused");
+    d.send("/interject");
+    d.expect("Say what to tell the agent");
+    d.send("/interject use the blue one");
+    d.expect("Noted. /resume and the agent reads it");
+    d.send("/interject and keep it short");
+    d.expect("Noted (2 notes waiting)");
+    // The notes are kept with the paused run, across a restart.
+    d.quit();
+
+    let mut d = Daemon::start(&s);
+    d.send("/agent noter");
+    d.expect("has a paused run");
+    d.send("/resume");
+    d.expect("Carrying on");
+    d.expect("Noter: Which one?");
+    d.send("the second one");
+    d.expect("NOTE: use the blue one");
+    d.expect("NOTE: and keep it short");
     d.quit();
 }
 

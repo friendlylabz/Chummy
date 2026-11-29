@@ -710,6 +710,9 @@ impl Texts {
                     param(&mut t, "system", "System message", &p.system, true)
                 }
                 Some(BlockKind::Augment(p)) => param(&mut t, "format", "Format", &p.format, true),
+                Some(BlockKind::Interject(p)) => {
+                    param(&mut t, "format", "Message", &p.format, true)
+                }
                 Some(BlockKind::Regex(p) | BlockKind::Capture(p) | BlockKind::Branch(p)) => {
                     param(&mut t, "pattern", "Pattern", &p.pattern, false)
                 }
@@ -1126,6 +1129,14 @@ impl<'g, 'a> Analysis<'g, 'a> {
                     v.asst |= added.text().data | a.data;
                 }
                 self.set(n, "out", v, &mut changed);
+            }
+            K::Interject(_) => {
+                // Your own notes, in the block's wording, as user messages.
+                let a = self.author(n, &["format"]);
+                let you = Prov::of(Origin::You);
+                let v = i("in").with(&you).with(&a);
+                self.set(n, "out", v, &mut changed);
+                self.set(n, "notes", you, &mut changed);
             }
             K::ReadExchange(p) => {
                 let input = i("in");

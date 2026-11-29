@@ -153,6 +153,7 @@ pub fn run() {
             chat::stop_run,
             chat::pause_run,
             chat::resume_run,
+            chat::interject,
             chat::discard_paused,
             chat::list_paused,
             chat::list_runs,

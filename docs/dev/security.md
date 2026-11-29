@@ -829,6 +829,13 @@ must never come from anywhere but Chummy itself.
   plain file, too large) is deleted with its key, logged to the system log,
   and noted in its chat. A keychain that can't be read right now leaves
   the file alone for later.
+- **Notes for a paused run** (Interjections) are sealed into it the same
+  way (a new key replaces the old one), and taking the run to resume and
+  adding a note hold one lock, so a note can't bring back a run that was
+  taken or discarded. Notes come only from the person: the main window,
+  or someone a channel lets talk to the agent (`/interject`). The loop
+  review counts them as the user's text, and they reach the model as user
+  messages only through an Interjections block.
 - There is no import or export of paused runs, and windows never see the
   state: they get a list (agent, chat, title, when, why), and `resume_run`
   / `discard_paused` take only ids.

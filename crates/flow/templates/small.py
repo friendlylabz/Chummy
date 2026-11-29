@@ -41,6 +41,7 @@ SYSTEM = (
     "what came out. If something failed or you couldn't check it, say so.\n\n"
     "# Your to-do list now\n{{todos}}\n\n"
     "# Your current step\n{{next}}\n\n"
+    "{{your_notes}}"
     "# The user's folder (top level)\n{{folder}}\n\n"
     "# Conversation before this request\n{{conversation}}"
 )
@@ -52,6 +53,7 @@ SUMMARIZE = (
 )
 NEXT = (
     "You are directing the work on the user's request:\n{{request}}\n\n"
+    "{{your_notes}}"
     "The to-do list:\n{{todos}}\n\n"
     "The step being worked on until now:\n{{next}}\n\n"
     "The latest part of the work (the newest is at the end):\n_INPUT1_\n\n"
@@ -109,7 +111,9 @@ SMALL.update({
         "3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n"
         "4. Done? Empty answers and unchecked steps are sent back; then a check of the answer sends it back if "
         "something's wrong (twice at most). A question for you ends the turn.\n"
-        "5. Light context: short results and summaries, and room is made at 60% of the context.\n\n"
+        "5. Light context: short results and summaries, and room is made at 60% of the context.\n"
+        "6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the "
+        "conversation before the next step is decided.\n\n"
         "Double-click a function block to see inside."
     ),
 })

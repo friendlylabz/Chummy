@@ -248,6 +248,7 @@ pub fn send_message<P: Platform>(
             first,
             earlier_ms: 0,
             earlier: 0,
+            notes: vec![],
         },
     );
     Ok(run_id)
@@ -316,6 +317,7 @@ pub fn test_run<P: Platform>(
             first: false,
             earlier_ms: 0,
             earlier: 0,
+            notes: vec![],
         },
     );
     Ok(run_id)
@@ -353,6 +355,9 @@ pub fn resume_run<P: Platform>(p: &P, agent_id: &str, chat_id: &str) -> Result<S
     if let Some(what) = session.agent_busy_with(agent_id, true) {
         return Err(format!("{} is busy with {what}.", agent.name));
     }
+    // Nothing changes the paused run (a note added, a discard) while it's
+    // checked and taken.
+    let _op = lock(&session.paused_op);
     // Check everything before taking the run, so a run that can't carry on
     // yet stays paused.
     let run = paused::peek(p, agent_id, chat_id)?;
@@ -430,6 +435,7 @@ pub fn resume_run<P: Platform>(p: &P, agent_id: &str, chat_id: &str) -> Result<S
             first: run.first,
             earlier_ms: run.elapsed_ms,
             earlier,
+            notes: run.interjections,
         },
     );
     Ok(run_id)
@@ -438,7 +444,10 @@ pub fn resume_run<P: Platform>(p: &P, agent_id: &str, chat_id: &str) -> Result<S
 /// Throws away a chat's paused run (the caller has asked the user), and
 /// says so in the chat.
 pub fn discard_paused<P: Platform>(p: &P, agent_id: &str, chat_id: &str) -> Result<(), String> {
-    paused::discard(p, agent_id, chat_id)?;
+    {
+        let _op = lock(&p.session().paused_op);
+        paused::discard(p, agent_id, chat_id)?;
+    }
     append(
         p,
         agent_id,
@@ -451,6 +460,91 @@ pub fn discard_paused<P: Platform>(p: &P, agent_id: &str, chat_id: &str) -> Resu
             from: None,
             run: None,
         },
+    )
+}
+
+/// The longest note [`interject`] takes, in characters.
+pub const NOTE_CHARS: usize = 8000;
+
+const NO_NOTES: &str = "This agent's loop can't take notes during a run: it has no Interjections block. Wait for it to finish, or stop it and send a message.";
+
+/// Where a note went.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "to", rename_all = "snake_case")]
+pub enum Interjected {
+    /// To the chat's run: its Interjections block takes it at its next pass.
+    Running,
+    /// To the chat's paused run, for when it carries on; `waiting` notes are
+    /// now waiting for it.
+    Paused { waiting: usize },
+}
+
+/// Sends a note to the run going on in a chat, or to its paused run (kept
+/// with it until it resumes). The loop's Interjections block adds it to the
+/// conversation at its next pass, as a message from the user.
+pub fn interject<P: Platform>(
+    p: &P,
+    agent_id: &str,
+    chat_id: &str,
+    note: &str,
+) -> Result<Interjected, String> {
+    let note = note.trim();
+    if note.is_empty() {
+        return Err("Write a note first.".into());
+    }
+    if note.chars().count() > NOTE_CHARS {
+        return Err(format!(
+            "That note is too long: {NOTE_CHARS} characters at most."
+        ));
+    }
+    let session = p.session();
+    let running = lock(&session.runs)
+        .values()
+        .find(|r| r.agent_id.as_deref() == Some(agent_id) && r.chat_id.as_deref() == Some(chat_id))
+        .map(|r| (r.takes_notes, r.notes.clone()));
+    if let Some((takes, notes)) = running {
+        if !takes {
+            return Err(NO_NOTES.into());
+        }
+        lock(&notes).push(note.to_string());
+        return Ok(Interjected::Running);
+    }
+    let _op = lock(&session.paused_op);
+    if !session.is_paused(agent_id, chat_id) {
+        return Err(
+            "Nothing is running or paused in this chat. Send it as a message instead.".into(),
+        );
+    }
+    let mut run = paused::peek(p, agent_id, chat_id)?;
+    if !run.file.takes_interjections() {
+        return Err(NO_NOTES.into());
+    }
+    run.interjections.push(note.to_string());
+    let waiting = run.interjections.len();
+    if !paused::keep(p, run) {
+        syslog::log(
+            Level::Warn,
+            "runs",
+            "A note for a paused run is kept in memory only",
+            &[("agent", agent_id), ("chat", chat_id)],
+        );
+    }
+    Ok(Interjected::Paused { waiting })
+}
+
+/// What the chat says about notes a run ended without taking.
+fn unread_notes(left: &[String]) -> String {
+    let quoted: Vec<String> = left.iter().map(|n| format!("“{n}”")).collect();
+    format!(
+        "The run ended before it took {}: {}. Send {} as a message if {} still needed.",
+        if left.len() == 1 {
+            "your note"
+        } else {
+            "your notes"
+        },
+        quoted.join(", "),
+        if left.len() == 1 { "it" } else { "them" },
+        if left.len() == 1 { "it's" } else { "they're" },
     )
 }
 
@@ -545,6 +639,18 @@ fn emitter<P: Platform>(guard: &RunGuard<P>) -> impl FnMut(Event) + Send + use<P
         if let (Event::Reply { text, .. }, Some(said)) = (&event, &said) {
             Said::push(&mut lock(said), "assistant", text);
         }
+        // Notes the run took join its response where they reached it.
+        if let (Event::Interjected { notes, .. }, Some(said)) = (&event, &said) {
+            let mut parts = lock(said);
+            for n in notes {
+                Said::push(&mut parts, "interjection", n);
+                p.emit(Update::RunSaid(RunSaid {
+                    run_id: run_id.clone(),
+                    role: "interjection".into(),
+                    text: n.clone(),
+                }));
+            }
+        }
         if let Some(live) = &live {
             lock(live).see(&event);
         }
@@ -575,6 +681,8 @@ struct Launch<S: chummy_runner::Services> {
     earlier: usize,
     /// The chat's first message: once answered, the chat may be named.
     first: bool,
+    /// Notes waiting for it (sent while it was paused).
+    notes: Vec<String>,
 }
 
 fn start<P: Platform>(p: &P, launch: Launch<P::Services>) {
@@ -591,6 +699,7 @@ fn start<P: Platform>(p: &P, launch: Launch<P::Services>) {
         first,
         earlier_ms,
         earlier,
+        notes,
     } = launch;
     let cancel = Arc::new(AtomicBool::new(false));
     let resumed = resume.is_some();
@@ -615,7 +724,11 @@ fn start<P: Platform>(p: &P, launch: Launch<P::Services>) {
         pane: Default::default(),
         said: Default::default(),
         live: Default::default(),
+        takes_notes: chat_id.is_some() && file.takes_interjections(),
+        notes: host.interjections(),
     };
+    lock(&info.notes).extend(notes);
+    let queue = info.notes.clone();
     // However the run ends (even by a panic), it leaves the run list, so
     // the agent never stays "still working".
     let meta = RunMeta {
@@ -660,7 +773,21 @@ fn start<P: Platform>(p: &P, launch: Launch<P::Services>) {
             // The whole run's time, across pauses.
             let ms = earlier_ms + end.ended_at.saturating_sub(guard.started_at);
             let paused_state = outcome.paused.take();
+            // Notes the run never took: kept for it if it paused, otherwise
+            // the chat says they didn't reach it.
+            let left = std::mem::take(&mut *lock(&queue));
             let mut msgs = messages_for(&outcome, &id, &end, ms, said, earlier, Some(true));
+            if !matches!(outcome.status, RunStatus::Paused { .. }) && !left.is_empty() {
+                let summary = msgs.last().and_then(|m| m.run.clone());
+                msgs.push(ChatMessage {
+                    id: msg_id(),
+                    role: "notice".into(),
+                    text: unread_notes(&left),
+                    at: now(),
+                    from: None,
+                    run: summary,
+                });
+            }
             // A resumed run is still one response: what it said before
             // pausing gets the whole run's figures too.
             if resumed {
@@ -685,6 +812,7 @@ fn start<P: Platform>(p: &P, launch: Launch<P::Services>) {
                 );
                 run.run_id = id.clone();
                 run.elapsed_ms = ms;
+                run.interjections = left;
                 run.notices = msgs
                     .iter()
                     .filter(|m| m.role == "notice")
@@ -762,6 +890,8 @@ pub async fn run_job<P: Platform>(p: &P, req: &RunRequest) -> RunResult {
             pane: Default::default(),
             said: Default::default(),
             live: Default::default(),
+            takes_notes: false,
+            notes: Default::default(),
         },
         RunMeta {
             agent_name: Some(agent.name.clone()),

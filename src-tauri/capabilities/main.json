@@ -27,6 +27,7 @@
     "allow-stop-run",
     "allow-pause-run",
     "allow-resume-run",
+    "allow-interject",
     "allow-discard-paused",
     "allow-list-paused",
     "allow-list-runs",

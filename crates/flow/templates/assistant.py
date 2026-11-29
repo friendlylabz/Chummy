@@ -88,6 +88,7 @@ SYSTEM = (
     "# Your current step\n{{next}}\n"
     "Work on this step only. Stay on the user's request: no side tasks. When the step is done, stop; the next "
     "one is decided for you.\n\n"
+    "{{your_notes}}"
     "# The user's folder (top level)\n{{folder}}\n\n"
     "# Conversation before this request\n{{conversation}}"
 )
@@ -117,6 +118,7 @@ EMPTY_NUDGE = (
 )
 NEXT = (
     "You are directing the work on the user's request:\n{{request}}\n\n"
+    "{{your_notes}}"
     "The to-do list:\n{{todos}}\n\n"
     "The step being worked on until now:\n{{next}}\n\n"
     "The latest part of the work (the newest is at the end):\n_INPUT1_\n\n"
@@ -140,6 +142,19 @@ REPORT_ASK = (
     "Don't call tools, and don't apologise."
 )
 COMPACTED = "_(The work so far got long, so I summarised it to make room.)_"
+# How the Interjections block words a note you send during the run (the same
+# as the block's default).
+INTERJECTION = (
+    "(The user sent this while you were working. Take it into account from here on.)\n\n_INPUT_"
+)
+# The notes you sent during this request, as {{your_notes}}: in Work's system
+# message (and Decide what's next's prompt) for the rest of the request, even
+# after the conversation is started afresh or summarised. Empty until a note
+# comes.
+NOTES_SECTION = (
+    "# Notes the user sent while you were working\n"
+    "Follow them for the rest of this request. If they disagree, the newest wins.\n\n{{user_notes}}"
+)
 
 # A to-do line: "- [ ] step" or "- [x] step" (also * or +, any indent).
 TODO_LINE = r"(?m)^[ \t]*[-*+] \[[ xX]\] .*\S.*$"
@@ -227,6 +242,31 @@ def keep_todos_fn():
         ],
         [note("n1", 0, 200, "The model plans with its own checklist, like a to-do tool: it writes the whole list "
                             "whenever it changes, and the latest one is kept.", 320, 110)],
+    )
+
+
+def keep_notes_fn():
+    return fn(
+        "keep_notes", "Keep your notes",
+        "When Your notes adds notes you sent during the run: they're added to {{user_notes}}, and "
+        "{{your_notes}} becomes a section listing them all, which Work's system message (and Decide what's "
+        "next) shows for the rest of the request, so they're not forgotten when the conversation is started "
+        "afresh or summarised.",
+        [("notes", "Notes", "notes", "in")],
+        [],
+        [
+            b("notes", "forward", "Notes", 0, 0),
+            b("add", "combine", "Add them", 260, 0, {"inputs": 1, "format": "{{user_notes}}_INPUT1_\n\n"}),
+            b("save", "store", "All your notes", 520, 0, {"key": "user_notes", "max_chars": 4000},
+              "{{user_notes}}: the newest 4,000 characters."),
+            b("section", "combine", "As a section", 780, 0, {"inputs": 1, "format": NOTES_SECTION}),
+            b("keep", "store", "For the system message", 1040, 0, {"key": "your_notes", "max_chars": 5000},
+              "{{your_notes}}: empty until you send a note."),
+        ],
+        [
+            l("notes", "out", "add", "in1"), l("add", "out", "save", "in"),
+            l("save", "out", "section", "in1"), l("section", "out", "keep", "in"),
+        ],
     )
 
 
@@ -575,35 +615,44 @@ def agent_fn(t=None):
     work = {"retries": 3, "on_limit": "ask"}
     if t["work_reminder"]:
         work["reminder"] = t["work_reminder"]
-    # Where each turn starts: Decide what's next, or straight to Work.
-    turn = ("next", "exchange") if steer else ("work", "in")
+    # Every turn starts with your notes (Interjections), then Decide what's
+    # next, or straight to Work.
+    first = ("next", "exchange") if steer else ("work", "in")
+    turn = ("notes", "in")
     blocks = [
         b("req", "forward", "Request", 0, 0),
         b("start", "exchange", "Start the exchange", 260, 0, {"system": t["system"], "roles": ["user"]},
           "The instructions (filled in fresh at every call), then your message."),
+        b("notes", "interject", "Your notes", 560, 0, {"format": INTERJECTION},
+          "Anything you send during the run (pause, add a note, resume; /interject in a channel) joins the "
+          "conversation here, before "
+          + ("the next step is decided." if steer else "Work's next call.")),
+        b("keep_notes", "function", "Keep your notes", 860, -250, {"function": "keep_notes"},
+          "Also as {{your_notes}}, in Work's system message for the rest of the request."),
     ]
     if steer:
-        blocks.append(b("next", "function", "Decide what's next", 560, 0, {"function": "decide_next"},
+        blocks.append(b("next", "function", "Decide what's next", 860, 0, {"function": "decide_next"},
                         "The one next step, as {{next}}: to the pane, and to Work."))
     blocks += [
-        b("work", "llm", "Work", 860, 0, work,
+        b("work", "llm", "Work", 1160, 0, work,
           "Uses the tools this agent allows. The system message"
           + (" (with {{todos}} and {{next}}) is filled in fresh at every call, and the Reminder sends the step last."
              if steer else " (with {{todos}}) is filled in fresh at every call.")),
-        b("show", "function", "Show what it says", 1160, 250, {"function": "show"}),
-        b("run", "run_tool", "Run tool", 1460, 250, {"max_result_chars": t["result_chars"]},
+        b("show", "function", "Show what it says", 1460, 250, {"function": "show"}),
+        b("run", "run_tool", "Run tool", 1760, 250, {"max_result_chars": t["result_chars"]},
           "Errors and calls you don't allow go back to the model as the result."),
-        b("room", "function", "Make room", 1760, 250, {"function": "make_room"},
+        b("room", "function", "Make room", 2060, 250, {"function": "make_room"},
           "Summarises a long conversation."),
-        b("check", "function", "Done?", 1160, -200, {"function": "done_check"}),
-        b("restart", "exchange", "Carry on", 1460, -350, {"system": t["system"], "roles": ["user"]}),
-        b("answer", "forward", "Final answer", 1460, -150),
-        b("oops", "function", "Report what went wrong", 1160, 500, {"function": "report_error"},
+        b("check", "function", "Done?", 1460, -200, {"function": "done_check"}),
+        b("restart", "exchange", "Carry on", 1760, -350, {"system": t["system"], "roles": ["user"]}),
+        b("answer", "forward", "Final answer", 1760, -150),
+        b("oops", "function", "Report what went wrong", 1460, 500, {"function": "report_error"},
           "Work or Run tool failed: say why, take it back out, try again (3 times at most)."),
-        b("failed", "forward", "Failed", 1460, 650),
+        b("failed", "forward", "Failed", 1760, 650),
     ]
     links = [
-        l("req", "out", "start", "in"), l("start", "out", *turn),
+        l("req", "out", "start", "in"), l("start", "out", *turn), l("notes", "out", *first),
+        l("notes", "notes", "keep_notes", "notes", "when you sent some"),
         l("work", "tool", "show", "exchange", "tool calls"), l("show", "exchange", "run", "in"),
         l("run", "out", "room", "exchange", "results"), l("room", "exchange", *turn, "next turn"),
         l("work", "out", "check", "answer", "no tool calls"),
@@ -615,12 +664,13 @@ def agent_fn(t=None):
         l("oops", "gave_up", "failed", "in", "gave up"),
     ]
     if steer:
-        links.insert(2, l("next", "exchange", "work", "in"))
+        links.insert(4, l("next", "exchange", "work", "in"))
     return fn(
         "agent", "Agent loop",
         "The core loop: "
-        + ("before each call, Decide what's next picks the one next step (shown in the run's pane and sent to "
-           "Work as its last message); then " if steer else "")
+        + "each turn starts with Your notes, which adds anything you sent during the run to the conversation; "
+        + ("then Decide what's next picks the one next step (shown in the run's pane and sent to "
+           "Work as its last message); then " if steer else "then ")
         + "Work is called with the conversation so far; if it calls tools, what it said is shown, the calls run "
         "(your approvals apply) and the results go back to it; when it answers without tool calls, Done? decides "
         "whether that's the final answer. If Work or Run tool fails, Report what went wrong says why and the loop "
@@ -628,7 +678,7 @@ def agent_fn(t=None):
         [("request", "Request", "req", "in")],
         [("answer", "Final answer", "answer", "out"), ("failed", "Failed", "failed", "out")],
         blocks, links,
-        [note("n1", 0, -500, "The core cycle: "
+        [note("n1", 0, -500, "The core cycle: Your notes ⇄ "
                              + ("Decide what's next ⇄ " if steer else "")
                              + "Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without "
                              "tool calls. The loop's limits (model calls, tool calls) stop a model that never "
@@ -663,7 +713,7 @@ def assistant(t=None):
         "description": t["description"],
         "limits": t["limits"],
         "blocks": blocks, "links": links,
-        "functions": [keep_todos_fn(), get_ready_fn(t), show_fn(t)]
+        "functions": [keep_todos_fn(), keep_notes_fn(), get_ready_fn(t), show_fn(t)]
         + ([decide_next_fn(t)] if t["decide_next"] else [])
         + [report_error_fn(t), make_room_fn(t), done_fn(t), agent_fn(t)],
         "notes": [
@@ -677,7 +727,9 @@ def assistant(t=None):
                  "4. Done? An answer without tool calls is the final answer, unless it's empty or steps are "
                  "unchecked (then it's sent back, twice at most). A question for you ends the turn.\n"
                  "5. If Work or Run tool fails, the model says what went wrong (in the chat) and the loop "
-                 "tries again from the start, 3 times at most.\n\n"
+                 "tries again from the start, 3 times at most.\n"
+                 "6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the "
+                 "conversation before the next step.\n\n"
                  "Double-click a function block to see inside.", 460, 300),
         ],
     }

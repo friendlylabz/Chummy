@@ -194,6 +194,15 @@ impl Link {
 }
 
 impl LoopFile {
+    /// Whether the loop can take notes during a run: it has an
+    /// Interjections block (at the top or in a function).
+    pub fn takes_interjections(&self) -> bool {
+        self.blocks
+            .iter()
+            .chain(self.functions.iter().flat_map(|f| f.blocks.iter()))
+            .any(|b| b.kind == "interject")
+    }
+
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             format: FORMAT.into(),

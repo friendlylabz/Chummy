@@ -332,6 +332,130 @@
       ]
     },
     {
+      "id": "keep_notes",
+      "name": "Keep your notes",
+      "description": "When Your notes adds notes you sent during the run: they're added to {{user_notes}}, and {{your_notes}} becomes a section listing them all, which Work's system message (and Decide what's next) shows for the rest of the request, so they're not forgotten when the conversation is started afresh or summarised.",
+      "inputs": [
+        {
+          "name": "notes",
+          "label": "Notes",
+          "to": {
+            "block": "notes",
+            "port": "in"
+          }
+        }
+      ],
+      "outputs": [],
+      "blocks": [
+        {
+          "id": "notes",
+          "type": "forward",
+          "label": "Notes",
+          "position": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "params": {}
+        },
+        {
+          "id": "add",
+          "type": "combine",
+          "label": "Add them",
+          "position": {
+            "x": 260.0,
+            "y": 0.0
+          },
+          "params": {
+            "format": "{{user_notes}}_INPUT1_\n\n",
+            "inputs": 1
+          }
+        },
+        {
+          "id": "save",
+          "type": "store",
+          "label": "All your notes",
+          "position": {
+            "x": 520.0,
+            "y": 0.0
+          },
+          "params": {
+            "key": "user_notes",
+            "max_chars": 4000
+          },
+          "comment": "{{user_notes}}: the newest 4,000 characters."
+        },
+        {
+          "id": "section",
+          "type": "combine",
+          "label": "As a section",
+          "position": {
+            "x": 780.0,
+            "y": 0.0
+          },
+          "params": {
+            "format": "# Notes the user sent while you were working\nFollow them for the rest of this request. If they disagree, the newest wins.\n\n{{user_notes}}",
+            "inputs": 1
+          }
+        },
+        {
+          "id": "keep",
+          "type": "store",
+          "label": "For the system message",
+          "position": {
+            "x": 1040.0,
+            "y": 0.0
+          },
+          "params": {
+            "key": "your_notes",
+            "max_chars": 5000
+          },
+          "comment": "{{your_notes}}: empty until you send a note."
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "block": "notes",
+            "port": "out"
+          },
+          "to": {
+            "block": "add",
+            "port": "in1"
+          }
+        },
+        {
+          "from": {
+            "block": "add",
+            "port": "out"
+          },
+          "to": {
+            "block": "save",
+            "port": "in"
+          }
+        },
+        {
+          "from": {
+            "block": "save",
+            "port": "out"
+          },
+          "to": {
+            "block": "section",
+            "port": "in1"
+          }
+        },
+        {
+          "from": {
+            "block": "section",
+            "port": "out"
+          },
+          "to": {
+            "block": "keep",
+            "port": "in"
+          }
+        }
+      ]
+    },
+    {
       "id": "get_ready",
       "name": "Get ready",
       "description": "Before the first model call: remembers the request and the conversation, lists the folder's top level, and starts an empty to-do list. Ready fires once everything is saved.",
@@ -1567,7 +1691,7 @@
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a capable assistant. You work in the user's folder using the tools you have, and you carry the user's request through to the end on your own.\n\n# How you work\n- Text you write is shown to the user. Keep it brief: say what you're doing when it helps them follow along.\n- Think the whole job through first, then do it in as few rounds as you can. When tool calls don't depend on each other, make them together.\n- Don't stop to ask about routine choices: make a sensible one and mention it at the end. Ask the user only when the request is ambiguous in a way that changes the result, or before anything hard to undo, like deleting or overwriting their work.\n- Use tools to check what you can rather than guessing. Read a file before you change it.\n- If a tool fails or a call isn't allowed, work out why and take another way.\n- Do what was asked, no more. Change existing files rather than making new ones unless a new one is needed. To change part of a file, edit just that part (with edit_file, if you have it).\n- Long files and results come in parts. If a result says there's more, read on from where it says.\n- Your context is large: keep the important details (file names, values, decisions, what the user said) in mind as you go, rather than looking them up again.\n\n# Planning\nFor big jobs, a to-do list helps you and the user keep track. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again when it changes. Skip it for anything simple.\n\n# Finishing\nCheck your work where it matters, then give your final answer, with no tool calls: direct, what you did and what came out. Be honest: if something failed or you couldn't check it, say so. Use Markdown when it helps; no emojis unless asked.\n\n# Your to-do list now\n{{todos}}\n\n# If your last try failed\n{{last_try}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a capable assistant. You work in the user's folder using the tools you have, and you carry the user's request through to the end on your own.\n\n# How you work\n- Text you write is shown to the user. Keep it brief: say what you're doing when it helps them follow along.\n- Think the whole job through first, then do it in as few rounds as you can. When tool calls don't depend on each other, make them together.\n- Don't stop to ask about routine choices: make a sensible one and mention it at the end. Ask the user only when the request is ambiguous in a way that changes the result, or before anything hard to undo, like deleting or overwriting their work.\n- Use tools to check what you can rather than guessing. Read a file before you change it.\n- If a tool fails or a call isn't allowed, work out why and take another way.\n- Do what was asked, no more. Change existing files rather than making new ones unless a new one is needed. To change part of a file, edit just that part (with edit_file, if you have it).\n- Long files and results come in parts. If a result says there's more, read on from where it says.\n- Your context is large: keep the important details (file names, values, decisions, what the user said) in mind as you go, rather than looking them up again.\n\n# Planning\nFor big jobs, a to-do list helps you and the user keep track. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again when it changes. Skip it for anything simple.\n\n# Finishing\nCheck your work where it matters, then give your final answer, with no tool calls: direct, what you did and what came out. Be honest: if something failed or you couldn't check it, say so. Use Markdown when it helps; no emojis unless asked.\n\n# Your to-do list now\n{{todos}}\n\n# If your last try failed\n{{last_try}}\n\n{{your_notes}}# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           },
           "comment": "The same instructions, then the summary."
         },
@@ -2233,7 +2357,7 @@
     {
       "id": "agent",
       "name": "Agent loop",
-      "description": "The core loop: Work is called with the conversation so far; if it calls tools, what it said is shown, the calls run (your approvals apply) and the results go back to it; when it answers without tool calls, Done? decides whether that's the final answer. If Work or Run tool fails, Report what went wrong says why and the loop tries again from the start (3 times at most).",
+      "description": "The core loop: each turn starts with Your notes, which adds anything you sent during the run to the conversation; then Work is called with the conversation so far; if it calls tools, what it said is shown, the calls run (your approvals apply) and the results go back to it; when it answers without tool calls, Done? decides whether that's the final answer. If Work or Run tool fails, Report what went wrong says why and the loop tries again from the start (3 times at most).",
       "inputs": [
         {
           "name": "request",
@@ -2285,16 +2409,42 @@
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a capable assistant. You work in the user's folder using the tools you have, and you carry the user's request through to the end on your own.\n\n# How you work\n- Text you write is shown to the user. Keep it brief: say what you're doing when it helps them follow along.\n- Think the whole job through first, then do it in as few rounds as you can. When tool calls don't depend on each other, make them together.\n- Don't stop to ask about routine choices: make a sensible one and mention it at the end. Ask the user only when the request is ambiguous in a way that changes the result, or before anything hard to undo, like deleting or overwriting their work.\n- Use tools to check what you can rather than guessing. Read a file before you change it.\n- If a tool fails or a call isn't allowed, work out why and take another way.\n- Do what was asked, no more. Change existing files rather than making new ones unless a new one is needed. To change part of a file, edit just that part (with edit_file, if you have it).\n- Long files and results come in parts. If a result says there's more, read on from where it says.\n- Your context is large: keep the important details (file names, values, decisions, what the user said) in mind as you go, rather than looking them up again.\n\n# Planning\nFor big jobs, a to-do list helps you and the user keep track. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again when it changes. Skip it for anything simple.\n\n# Finishing\nCheck your work where it matters, then give your final answer, with no tool calls: direct, what you did and what came out. Be honest: if something failed or you couldn't check it, say so. Use Markdown when it helps; no emojis unless asked.\n\n# Your to-do list now\n{{todos}}\n\n# If your last try failed\n{{last_try}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a capable assistant. You work in the user's folder using the tools you have, and you carry the user's request through to the end on your own.\n\n# How you work\n- Text you write is shown to the user. Keep it brief: say what you're doing when it helps them follow along.\n- Think the whole job through first, then do it in as few rounds as you can. When tool calls don't depend on each other, make them together.\n- Don't stop to ask about routine choices: make a sensible one and mention it at the end. Ask the user only when the request is ambiguous in a way that changes the result, or before anything hard to undo, like deleting or overwriting their work.\n- Use tools to check what you can rather than guessing. Read a file before you change it.\n- If a tool fails or a call isn't allowed, work out why and take another way.\n- Do what was asked, no more. Change existing files rather than making new ones unless a new one is needed. To change part of a file, edit just that part (with edit_file, if you have it).\n- Long files and results come in parts. If a result says there's more, read on from where it says.\n- Your context is large: keep the important details (file names, values, decisions, what the user said) in mind as you go, rather than looking them up again.\n\n# Planning\nFor big jobs, a to-do list helps you and the user keep track. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again when it changes. Skip it for anything simple.\n\n# Finishing\nCheck your work where it matters, then give your final answer, with no tool calls: direct, what you did and what came out. Be honest: if something failed or you couldn't check it, say so. Use Markdown when it helps; no emojis unless asked.\n\n# Your to-do list now\n{{todos}}\n\n# If your last try failed\n{{last_try}}\n\n{{your_notes}}# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           },
           "comment": "The instructions (filled in fresh at every call), then your message."
+        },
+        {
+          "id": "notes",
+          "type": "interject",
+          "label": "Your notes",
+          "position": {
+            "x": 560.0,
+            "y": 0.0
+          },
+          "params": {
+            "format": "(The user sent this while you were working. Take it into account from here on.)\n\n_INPUT_"
+          },
+          "comment": "Anything you send during the run (pause, add a note, resume; /interject in a channel) joins the conversation here, before Work's next call."
+        },
+        {
+          "id": "keep_notes",
+          "type": "function",
+          "label": "Keep your notes",
+          "position": {
+            "x": 860.0,
+            "y": -250.0
+          },
+          "params": {
+            "function": "keep_notes"
+          },
+          "comment": "Also as {{your_notes}}, in Work's system message for the rest of the request."
         },
         {
           "id": "work",
           "type": "llm",
           "label": "Work",
           "position": {
-            "x": 860.0,
+            "x": 1160.0,
             "y": 0.0
           },
           "params": {
@@ -2308,7 +2458,7 @@
           "type": "function",
           "label": "Show what it says",
           "position": {
-            "x": 1160.0,
+            "x": 1460.0,
             "y": 250.0
           },
           "params": {
@@ -2320,7 +2470,7 @@
           "type": "run_tool",
           "label": "Run tool",
           "position": {
-            "x": 1460.0,
+            "x": 1760.0,
             "y": 250.0
           },
           "params": {
@@ -2333,7 +2483,7 @@
           "type": "function",
           "label": "Make room",
           "position": {
-            "x": 1760.0,
+            "x": 2060.0,
             "y": 250.0
           },
           "params": {
@@ -2346,7 +2496,7 @@
           "type": "function",
           "label": "Done?",
           "position": {
-            "x": 1160.0,
+            "x": 1460.0,
             "y": -200.0
           },
           "params": {
@@ -2358,14 +2508,14 @@
           "type": "exchange",
           "label": "Carry on",
           "position": {
-            "x": 1460.0,
+            "x": 1760.0,
             "y": -350.0
           },
           "params": {
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a capable assistant. You work in the user's folder using the tools you have, and you carry the user's request through to the end on your own.\n\n# How you work\n- Text you write is shown to the user. Keep it brief: say what you're doing when it helps them follow along.\n- Think the whole job through first, then do it in as few rounds as you can. When tool calls don't depend on each other, make them together.\n- Don't stop to ask about routine choices: make a sensible one and mention it at the end. Ask the user only when the request is ambiguous in a way that changes the result, or before anything hard to undo, like deleting or overwriting their work.\n- Use tools to check what you can rather than guessing. Read a file before you change it.\n- If a tool fails or a call isn't allowed, work out why and take another way.\n- Do what was asked, no more. Change existing files rather than making new ones unless a new one is needed. To change part of a file, edit just that part (with edit_file, if you have it).\n- Long files and results come in parts. If a result says there's more, read on from where it says.\n- Your context is large: keep the important details (file names, values, decisions, what the user said) in mind as you go, rather than looking them up again.\n\n# Planning\nFor big jobs, a to-do list helps you and the user keep track. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again when it changes. Skip it for anything simple.\n\n# Finishing\nCheck your work where it matters, then give your final answer, with no tool calls: direct, what you did and what came out. Be honest: if something failed or you couldn't check it, say so. Use Markdown when it helps; no emojis unless asked.\n\n# Your to-do list now\n{{todos}}\n\n# If your last try failed\n{{last_try}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a capable assistant. You work in the user's folder using the tools you have, and you carry the user's request through to the end on your own.\n\n# How you work\n- Text you write is shown to the user. Keep it brief: say what you're doing when it helps them follow along.\n- Think the whole job through first, then do it in as few rounds as you can. When tool calls don't depend on each other, make them together.\n- Don't stop to ask about routine choices: make a sensible one and mention it at the end. Ask the user only when the request is ambiguous in a way that changes the result, or before anything hard to undo, like deleting or overwriting their work.\n- Use tools to check what you can rather than guessing. Read a file before you change it.\n- If a tool fails or a call isn't allowed, work out why and take another way.\n- Do what was asked, no more. Change existing files rather than making new ones unless a new one is needed. To change part of a file, edit just that part (with edit_file, if you have it).\n- Long files and results come in parts. If a result says there's more, read on from where it says.\n- Your context is large: keep the important details (file names, values, decisions, what the user said) in mind as you go, rather than looking them up again.\n\n# Planning\nFor big jobs, a to-do list helps you and the user keep track. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again when it changes. Skip it for anything simple.\n\n# Finishing\nCheck your work where it matters, then give your final answer, with no tool calls: direct, what you did and what came out. Be honest: if something failed or you couldn't check it, say so. Use Markdown when it helps; no emojis unless asked.\n\n# Your to-do list now\n{{todos}}\n\n# If your last try failed\n{{last_try}}\n\n{{your_notes}}# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           }
         },
         {
@@ -2373,7 +2523,7 @@
           "type": "forward",
           "label": "Final answer",
           "position": {
-            "x": 1460.0,
+            "x": 1760.0,
             "y": -150.0
           },
           "params": {}
@@ -2383,7 +2533,7 @@
           "type": "function",
           "label": "Report what went wrong",
           "position": {
-            "x": 1160.0,
+            "x": 1460.0,
             "y": 500.0
           },
           "params": {
@@ -2396,7 +2546,7 @@
           "type": "forward",
           "label": "Failed",
           "position": {
-            "x": 1460.0,
+            "x": 1760.0,
             "y": 650.0
           },
           "params": {}
@@ -2419,9 +2569,30 @@
             "port": "out"
           },
           "to": {
+            "block": "notes",
+            "port": "in"
+          }
+        },
+        {
+          "from": {
+            "block": "notes",
+            "port": "out"
+          },
+          "to": {
             "block": "work",
             "port": "in"
           }
+        },
+        {
+          "from": {
+            "block": "notes",
+            "port": "notes"
+          },
+          "to": {
+            "block": "keep_notes",
+            "port": "notes"
+          },
+          "label": "when you sent some"
         },
         {
           "from": {
@@ -2461,7 +2632,7 @@
             "port": "exchange"
           },
           "to": {
-            "block": "work",
+            "block": "notes",
             "port": "in"
           },
           "label": "next turn"
@@ -2504,7 +2675,7 @@
             "port": "out"
           },
           "to": {
-            "block": "work",
+            "block": "notes",
             "port": "in"
           }
         },
@@ -2536,7 +2707,7 @@
             "port": "exchange"
           },
           "to": {
-            "block": "work",
+            "block": "notes",
             "port": "in"
           },
           "label": "try again"
@@ -2556,7 +2727,7 @@
       "notes": [
         {
           "id": "n1",
-          "text": "The core cycle: Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The loop's limits (model calls, tool calls) stop a model that never finishes.",
+          "text": "The core cycle: Your notes ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The loop's limits (model calls, tool calls) stop a model that never finishes.",
           "position": {
             "x": 0.0,
             "y": -500.0
@@ -2570,7 +2741,7 @@
   "notes": [
     {
       "id": "n1",
-      "text": "Chummy assistant (large)\n\n1. Get ready: your request, the conversation and the folder's top level, with room to spare.\n2. Agent loop: Work plans and does the whole job itself. Each answer with tool calls: what it says is shown, the tools run, the results go back. Long conversations are summarised in full detail.\n3. Planning: for big jobs, the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? An answer without tool calls is the final answer, unless it's empty or steps are unchecked (then it's sent back once). A question for you ends the turn.\n5. If Work or Run tool fails, the model says what went wrong, and that goes in its instructions for the next try ({{last_try}}), 3 tries at most.\n\nDouble-click a function block to see inside.",
+      "text": "Chummy assistant (large)\n\n1. Get ready: your request, the conversation and the folder's top level, with room to spare.\n2. Agent loop: Work plans and does the whole job itself. Each answer with tool calls: what it says is shown, the tools run, the results go back. Long conversations are summarised in full detail.\n3. Planning: for big jobs, the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? An answer without tool calls is the final answer, unless it's empty or steps are unchecked (then it's sent back once). A question for you ends the turn.\n5. If Work or Run tool fails, the model says what went wrong, and that goes in its instructions for the next try ({{last_try}}), 3 tries at most.\n6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the conversation before Work's next call.\n\nDouble-click a function block to see inside.",
       "position": {
         "x": 0.0,
         "y": 450.0

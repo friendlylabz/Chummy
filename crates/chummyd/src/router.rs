@@ -87,7 +87,7 @@ impl Outlet for TerminalOutlet {
                             let _ = writeln!(out, "  · {f}");
                         }
                         // Shown when asked, and typed by the person.
-                        Line::Question(_) | Line::Answer(_) => {}
+                        Line::Question(_) | Line::Answer(_) | Line::Interjection(_) => {}
                     }
                 }
             }

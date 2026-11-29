@@ -278,7 +278,7 @@ impl<H: Hub> Conversations<H> {
             Ok(run) => self.track(to, run),
             Err(e) if e.contains("still working") => self.say(
                 to,
-                "Busy with your last message: /stop it, or wait for the reply.",
+                "Busy with your last message: /interject <note> tells it something now, /stop stops it, or wait for the reply.",
             ),
             Err(e) => self.say(to, &e),
         }
@@ -389,6 +389,24 @@ impl<H: Hub> Conversations<H> {
                     Err(e) => self.say(to, &e),
                 },
                 None => self.say(to, "Nothing is running."),
+            },
+            Command::Interject(note) => match chummy_session::interject(p, agent, chat, &note) {
+                Ok(chummy_session::Interjected::Running) => {
+                    self.say(to, "Noted: the agent reads it at its next step.")
+                }
+                Ok(chummy_session::Interjected::Paused { waiting }) => self.say(
+                    to,
+                    &format!(
+                        "Noted{}. /resume and the agent reads {} at its next step.",
+                        if waiting > 1 {
+                            format!(" ({waiting} notes waiting)")
+                        } else {
+                            String::new()
+                        },
+                        if waiting > 1 { "them" } else { "it" },
+                    ),
+                ),
+                Err(e) => self.say(to, &e),
             },
             Command::Resume => match chummy_session::resume_run(p, agent, chat) {
                 Ok(run) => {

@@ -60,6 +60,10 @@ pub struct PausedRun {
     /// The chat's "Paused" notes, removed when it carries on.
     #[serde(default)]
     pub notices: Vec<String>,
+    /// Notes the user sent while it was paused (or running), for its
+    /// Interjections block once it carries on, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub interjections: Vec<String>,
 }
 
 impl PausedRun {
@@ -93,6 +97,7 @@ impl PausedRun {
             run_id: String::new(),
             elapsed_ms: 0,
             notices: vec![],
+            interjections: vec![],
         }
     }
 }
@@ -110,6 +115,10 @@ pub struct PausedInfo {
     /// Kept in the Chummy folder (so it survives quitting); `false`: held
     /// in memory only, because there's no keychain to seal it with.
     pub saved: bool,
+    /// Its loop has an Interjections block, so notes can be sent to it.
+    pub takes_notes: bool,
+    /// Notes waiting for it, oldest first.
+    pub notes: Vec<String>,
 }
 
 /// A paused run the session knows of.
@@ -130,6 +139,8 @@ fn info(run: &PausedRun, saved: bool) -> PausedInfo {
         paused_at: run.paused_at,
         reason: run.reason.clone(),
         saved,
+        takes_notes: run.file.takes_interjections(),
+        notes: run.interjections.clone(),
     }
 }
 

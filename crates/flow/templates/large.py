@@ -48,6 +48,7 @@ SYSTEM = (
     "helps; no emojis unless asked.\n\n"
     "# Your to-do list now\n{{todos}}\n\n"
     "# If your last try failed\n{{last_try}}\n\n"
+    "{{your_notes}}"
     "# The user's folder (top level)\n{{folder}}\n\n"
     "# Conversation before this request\n{{conversation}}"
 )
@@ -85,7 +86,9 @@ LARGE.update({
         "4. Done? An answer without tool calls is the final answer, unless it's empty or steps are unchecked "
         "(then it's sent back once). A question for you ends the turn.\n"
         "5. If Work or Run tool fails, the model says what went wrong, and that goes in its instructions for the "
-        "next try ({{last_try}}), 3 tries at most.\n\n"
+        "next try ({{last_try}}), 3 tries at most.\n"
+        "6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the "
+        "conversation before Work's next call.\n\n"
         "Double-click a function block to see inside."
     ),
 })

@@ -302,7 +302,8 @@ handling only: nothing runs.
 Every run writes a log (see the Logs window): each block step with the
 values on its inputs and outputs, each model call (the conversation sent,
 reasoning, answer and tool calls), tool calls and results, questions,
-notices and replies. Values longer than 6,000 characters are cut in the
+notices, replies, and notes from the person an Interjections block took
+(`interjected`). Values longer than 6,000 characters are cut in the
 middle (the log says how much was left out). Steps inside a function are
 named by path and come between the function's start and end.
 
@@ -351,6 +352,7 @@ Ports are written `name: kind`.
 | `exchange` | Start exchange | `in: any` | `out: exchange` | `system` (""), `roles` (["user"]). Text becomes one message with the first role; a list becomes one message per item, with the roles in turn. |
 | `augment` | Add to exchange | `exchange: exchange`, `in: any` | `out: exchange` | `role` ("user"), `format` ("_INPUT_"). Adds the text as a message (`_INPUT_` replaced by it); a list adds one message per item. |
 | `drop_last` | Drop last messages | `in: exchange` | `out: exchange` | `count` (1; 1–50). Takes that many messages off the end, never the system message at the start. |
+| `interject` | Interjections | `in: exchange` | `out: exchange`, `notes: text` | `format` ("(The user sent this while you were working. Take it into account from here on.)\n\n_INPUT_"). Adds the notes the user sent during the run (see *Notes during a run*) to the exchange as user messages, `_INPUT_` replaced by each; `notes` sends them too, joined by blank lines, only when there were some. The exchange always goes on. While tool calls wait for results at the end of the exchange, it takes none (they wait for the next pass). |
 | `read_exchange` | Read exchange | `in: exchange` | `last: text`, `all: text`, `calls: text`, `newest: text` | `role` ("assistant"; or "user", "tool", "system", "any"). `last` is the last message from that role with any text (messages that only call tools are skipped), `newest` the newest message from that role even if it only calls tools (then it's empty), `all` the transcript (without the system message when `system_in_transcript` is false; default true), `calls` the pending tool calls described for people (empty if none). |
 | `context_check` | Context full? | `in: exchange` | `room: exchange`, `full: exchange` | `model` (optional; the agent's by default), `percent` (optional, 1–100). Estimates the exchange's tokens (about four characters a token; system messages counted as they'd be sent, memory filled in) and sends it out of `full` when that reaches the model's compaction point (Settings → Models → *Make room at*, 80% of the context by default) or `percent` of its context, otherwise out of `room`. Going full adds a notice to the run. |
 | `decline_calls` | Decline tool calls | `in: exchange`, `reason: text` | `out: exchange` | none. Answers each pending tool call with "Not run" and the reason, without running it. |
@@ -407,6 +409,22 @@ or stops the run if the block's `on_error` is `fail`.
 Every block is text handling, model calls, or work in the agent's folder.
 There is no script block: the only code a loop can run is a tool, and tools
 only ever run in the WebAssembly sandbox.
+
+### Notes during a run
+
+A loop with an **Interjections** block (`interject`) can be told things while
+it runs: the person sends a note (in the app: **Note** beside Pause, or
+**Add a note** on a paused run; in a channel: `/interject <note>`), and the
+next time the exchange passes through the block, the notes waiting are added
+to it as user messages, oldest first. A paused run keeps its notes, sealed
+with it, so the usual way is: pause, add a note, resume. Notes the run never
+took (it ended first) are listed in the chat as not delivered. A loop with no
+Interjections block takes no notes, and Chummy says so. Put the block on the
+exchange going into the model block that decides what to do next; the Chummy
+assistants have it at the start of each turn ("Your notes"), and also keep the
+notes in their system message for the rest of the request. Notes the block
+took are part of the run's response in the chat ("Your note") and of its log.
+A note is at most 8,000 characters.
 
 ### Functions
 
@@ -482,8 +500,9 @@ it. It's `CHUMMY-PAUSED-RUN\x01`, a 24-byte nonce, then XChaCha20-Poly1305
 ciphertext of a `chummy.paused-run` v1 JSON document (agent and chat ids,
 the chat title, the agent's workspace path, the loop as it ran with the
 agent's block settings applied, the run's inputs, its `RunState`, when and
-why it paused; the run id, the time it had run so far, and the ids of the
-chat's "Paused" notice messages to remove on resuming). The associated data binds it to its agent and chat. Each
+why it paused; the run id, the time it had run so far, the ids of the
+chat's "Paused" notice messages to remove on resuming, and the notes sent to
+it while paused, `interjections`, left out when there are none). The associated data binds it to its agent and chat. Each
 pause has its own random key, kept only with the secrets (the vault or the
 keychain) as `paused-run:<agent>:<chat>`; resuming deletes the key, then the file. There's
 no import or export, and a file that doesn't open is deleted. See
@@ -572,8 +591,8 @@ from `small.py`, and
 from `large.py`) are built by the same functions with other settings: the
 small one adds a tool-less *Check the answer* call in *Done?* and keeps less
 (fewer messages, shorter results, room made at 60%); the large one has no
-*Decide what's next* (each turn goes straight to Work, which has no
-Reminder), is sent back once at most, keeps much more, and puts the last
+*Decide what's next* (each turn goes from *Your notes* straight to Work,
+which has no Reminder), is sent back once at most, keeps much more, and puts the last
 failure in Work's system message as `{{last_try}}`. The medium one has no separate judges or planners, just one model working with
 tools until it's done, the way a coding agent's core loop does (it's
 modelled on the basic behaviour of Claude Code's query loop). Every part is
@@ -583,7 +602,15 @@ a function with comments, labels and notes, so it reads well in the editor.
    before it (`{{conversation}}`), lists the folder's top level
    (first 60 entries) into `{{folder}}`, and starts `{{todos}}` and
    `{{progress}}`, and `{{next}}` ("(not decided yet)").
-2. **Decide what's next** steers the work. Before every *Work* call (the
+2. **Your notes** (an Interjections block) starts every turn: notes you
+   sent during the run (see *Notes during a run*) join the conversation
+   here, so the step is decided knowing them. *Keep your notes* also adds
+   them to `{{user_notes}}` and makes `{{your_notes}}` a section listing
+   them all ("Notes the user sent while you were working… the newest wins"),
+   which Work's system message and Decide what's next show for the rest of
+   the request, so a conversation started afresh (Done? sending the model
+   back) or summarised doesn't lose them. It's empty until a note comes.
+3. **Decide what's next** steers the work. Before every *Work* call (the
    first one, after each round of tool results, and after being sent
    back), a small extra model call (no tools, temperature 0) gets the
    request, `{{todos}}`, the step until now (`{{next}}`) and the newest
@@ -598,7 +625,7 @@ a function with comments, labels and notes, so it reads well in the editor.
    small models follow the last thing they read. The reminder isn't kept
    in the conversation. If the call fails or decides nothing, `{{next}}`
    says to carry on with the first unchecked to-do.
-3. **Agent loop.** The exchange starts with a system message that tells
+4. **Agent loop.** The exchange starts with a system message that tells
    the model how to work (say what you're about to do,
    read before changing, don't repeat refused calls, ask before anything
    hard to undo, ask one question if unclear, check your work, report
@@ -608,11 +635,11 @@ a function with comments, labels and notes, so it reads well in the editor.
    you, using Read exchange's **Newest message** so older text isn't
    repeated), *Run tool* (your approvals apply; errors and refusals go back
    to the model) and *Make room*, then back to *Work*.
-4. **Planning** is the model's own checklist. Whenever it writes lines like
+5. **Planning** is the model's own checklist. Whenever it writes lines like
    `- [ ] step` / `- [x] step`, *Keep the to-do list* saves them as
    `{{todos}}`, replacing the old list; the model sees the current list in
    every call. Simple requests skip it.
-5. **Make room.** After each round of tool results the transcript (without
+6. **Make room.** After each round of tool results the transcript (without
    the instructions) is saved as `{{progress}}` (newest 8,000 characters).
    A *Context full?* block then estimates the exchange's tokens, system
    message included; once they reach the model's compaction point
@@ -620,7 +647,7 @@ a function with comments, labels and notes, so it reads well in the editor.
    server reports, unless you change it), the model summarises the work,
    you see a short note, and the work carries on in a fresh exchange: the
    same instructions, then the summary.
-6. **Done?** An answer without tool calls ends the loop: one that ends with
+7. **Done?** An answer without tool calls ends the loop: one that ends with
    a question waits for your reply (the run ends; your next message carries
    on); an empty one, or one given while `{{todos}}` still has unchecked
    steps, is shown and the model is sent back to carry on (in a fresh
@@ -628,7 +655,7 @@ a function with comments, labels and notes, so it reads well in the editor.
    per message; otherwise it's the final answer. Delete *Done?* to get the
    plain "stop when the model stops" behaviour.
 
-7. **Report what went wrong.** When *Work* fails (a server error, or tool
+8. **Report what went wrong.** When *Work* fails (a server error, or tool
    calls still malformed after the bad-call retries) or *Run tool* fails,
    their *Failed (exchange)* goes here: the model (no tools) is given the
    exchange with the failure at its end and says in a sentence or two what

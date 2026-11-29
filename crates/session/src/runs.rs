@@ -47,6 +47,12 @@ pub struct RunInfo {
     /// runs.
     #[serde(skip)]
     pub live: Arc<Mutex<Live>>,
+    /// Its loop has an Interjections block (a chat run), so notes can be
+    /// sent to it while it runs.
+    pub takes_notes: bool,
+    /// Notes sent to it that its Interjections block hasn't taken yet.
+    #[serde(skip)]
+    pub notes: chummy_runner::Interjections,
 }
 
 /// What a run is doing now (see [`RunInfo::live`]).
@@ -120,7 +126,9 @@ pub struct RunLive {
 /// One part of a chat run's response.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Said {
-    /// "assistant", "question" or "answer" (as chat message roles).
+    /// "assistant", "question", "answer" or "interjection" (a note the
+    /// user sent during the run, once the run took it), as chat message
+    /// roles.
     pub role: String,
     pub text: String,
 }

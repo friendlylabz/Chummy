@@ -461,3 +461,153 @@ async fn shutting_down_pauses_chat_runs_and_refuses_new_ones() {
     let e = chummy_session::send_message(&p, "a1", &c, "more").unwrap_err();
     assert!(e.contains("shutting down"), "{e}");
 }
+
+/// message → a question → the answer as an exchange → Interjections →
+/// the exchange's transcript as the reply. With `never`, the exchange part
+/// is on a branch the answer never takes, so notes are never taken.
+fn noted(never: bool) -> LoopFile {
+    let mut blocks = vec![
+        block("in", "input", json!({})),
+        block("ask", "ask_user", json!({ "prompt": "Which one?" })),
+        block("ex", "exchange", json!({})),
+        block("note", "interject", json!({ "format": "NOTE: _INPUT_" })),
+        block(
+            "read",
+            "read_exchange",
+            json!({ "role": "any", "system_in_transcript": false }),
+        ),
+        block("out", "output", json!({})),
+    ];
+    let mut links = vec![
+        Link::new(("in", "out"), ("ask", "in")),
+        Link::new(("ex", "out"), ("note", "in")),
+        Link::new(("note", "out"), ("read", "in")),
+        Link::new(("read", "all"), ("out", "in")),
+    ];
+    if never {
+        blocks.push(block("never", "branch", json!({ "pattern": "^never$" })));
+        links.extend([
+            Link::new(("ask", "out"), ("never", "value")),
+            Link::new(("ask", "out"), ("never", "test")),
+            Link::new(("never", "yes"), ("ex", "in")),
+            Link::new(("never", "no"), ("out", "in")),
+        ]);
+    } else {
+        links.push(Link::new(("ask", "out"), ("ex", "in")));
+    }
+    LoopFile {
+        blocks,
+        links,
+        ..LoopFile::new("noted")
+    }
+}
+
+async fn answer_question(p: &TestPlatform, text: &str) {
+    until("the question", || !p.session().asks.pending().is_empty()).await;
+    let q = p.session().asks.pending()[0].id.clone();
+    chummy_session::answer(p, &q, Answer::Text(text.into())).unwrap();
+}
+
+#[tokio::test]
+async fn notes_sent_while_paused_reach_the_run_when_it_carries_on() {
+    let p = platform(noted(false));
+    let c = chat(&p);
+    // Nothing to send a note to yet.
+    assert!(chummy_session::interject(&p, "a1", &c, "hi").is_err());
+    let run = chummy_session::send_message(&p, "a1", &c, "the report").unwrap();
+    until("the question", || !p.session().asks.pending().is_empty()).await;
+    assert!(p.session().runs()[0].takes_notes);
+    chummy_session::pause_run(&p, &run).unwrap();
+    until("the pause", || finished(&p, &run) == 1).await;
+
+    // Paused: notes are kept with the run (sealed with it), in order.
+    assert!(chummy_session::interject(&p, "a1", &c, "   ").is_err());
+    assert_eq!(
+        chummy_session::interject(&p, "a1", &c, " use the blue one ").unwrap(),
+        chummy_session::Interjected::Paused { waiting: 1 }
+    );
+    assert_eq!(
+        chummy_session::interject(&p, "a1", &c, "and be quick").unwrap(),
+        chummy_session::Interjected::Paused { waiting: 2 }
+    );
+    let info = &p.session().paused()[0];
+    assert!(info.takes_notes);
+    assert_eq!(info.notes, ["use the blue one", "and be quick"]);
+    let sealed = p.paused_store().open("a1", &c).unwrap().unwrap();
+    let kept: chummy_session::PausedRun = serde_json::from_slice(&sealed).unwrap();
+    assert_eq!(kept.interjections, info.notes);
+
+    // Resumed: the Interjections block adds them after the answer, as user
+    // messages in its wording, and they join the response where they
+    // reached it.
+    assert_eq!(chummy_session::resume_run(&p, "a1", &c).unwrap(), run);
+    answer_question(&p, "the second").await;
+    until("the run to finish", || finished(&p, &run) == 2).await;
+    let msgs = p.chats().load("a1", &c).unwrap();
+    let roles: Vec<&str> = msgs.iter().map(|m| m.role.as_str()).collect();
+    assert_eq!(
+        roles,
+        [
+            "user",
+            "question",
+            "answer",
+            "interjection",
+            "interjection",
+            "assistant"
+        ]
+    );
+    assert_eq!(
+        (msgs[3].text.as_str(), msgs[4].text.as_str()),
+        ("use the blue one", "and be quick")
+    );
+    assert_eq!(
+        msgs[5].text,
+        "User: the second\n\nUser: NOTE: use the blue one\n\nUser: NOTE: and be quick"
+    );
+    assert!(p.0.updates.lock().unwrap().iter().any(|u| matches!(u,
+            Update::RunSaid(s) if s.role == "interjection" && s.text == "and be quick")));
+}
+
+#[tokio::test]
+async fn notes_go_to_a_running_run_and_ones_it_never_takes_are_said() {
+    // Taken while it runs.
+    let p = platform(noted(false));
+    let c = chat(&p);
+    let run = chummy_session::send_message(&p, "a1", &c, "go").unwrap();
+    until("the question", || !p.session().asks.pending().is_empty()).await;
+    assert_eq!(
+        chummy_session::interject(&p, "a1", &c, "left side").unwrap(),
+        chummy_session::Interjected::Running
+    );
+    answer_question(&p, "x").await;
+    until("the run to finish", || finished(&p, &run) == 1).await;
+    let msgs = p.chats().load("a1", &c).unwrap();
+    assert!(msgs.last().unwrap().text.ends_with("User: NOTE: left side"));
+
+    // Never taken: the chat says so, as part of the response.
+    let p = platform(noted(true));
+    let c = chat(&p);
+    let run = chummy_session::send_message(&p, "a1", &c, "go").unwrap();
+    until("the question", || !p.session().asks.pending().is_empty()).await;
+    chummy_session::interject(&p, "a1", &c, "too late").unwrap();
+    answer_question(&p, "x").await;
+    until("the run to finish", || finished(&p, &run) == 1).await;
+    let last = p.chats().load("a1", &c).unwrap().pop().unwrap();
+    assert_eq!(last.role, "notice");
+    assert!(last.text.contains("“too late”"), "{}", last.text);
+    assert_eq!(last.run.unwrap().run_id, run);
+}
+
+#[tokio::test]
+async fn a_loop_without_an_interjections_block_takes_no_notes() {
+    let p = platform(echo(true));
+    let c = chat(&p);
+    let run = chummy_session::send_message(&p, "a1", &c, "go").unwrap();
+    until("the question", || !p.session().asks.pending().is_empty()).await;
+    let e = chummy_session::interject(&p, "a1", &c, "hey").unwrap_err();
+    assert!(e.contains("no Interjections block"), "{e}");
+    chummy_session::pause_run(&p, &run).unwrap();
+    until("the pause", || finished(&p, &run) == 1).await;
+    assert!(!p.session().paused()[0].takes_notes);
+    assert!(chummy_session::interject(&p, "a1", &c, "hey").is_err());
+}

@@ -9,6 +9,9 @@ pub enum Command {
     Pause,
     /// Carry on this conversation's paused run.
     Resume,
+    /// Send the agent a note during its run (or while it's paused, for when
+    /// it carries on).
+    Interject(String),
     /// Throw away this conversation's paused run.
     Discard,
     /// Start a fresh conversation.
@@ -36,6 +39,8 @@ pub enum Command {
 pub const HELP: &str = "\
 /stop            stop the run going on
 /pause           pause it; /resume carries on where it stopped
+/interject <note> tell the agent something during its run (or while it's
+                 paused); it reads it at its next step
 /resume          carry on the paused run
 /discard         throw away the paused run
 /new             start a fresh conversation
@@ -77,6 +82,10 @@ pub fn parse(text: &str) -> Option<Result<Command, String>> {
         "deny" => Ok(Command::Deny(arg.to_string())),
         "agents" => needs_none(Command::Agents),
         "quit" | "exit" => needs_none(Command::Quit),
+        "interject" if arg.is_empty() => {
+            Err("Say what to tell the agent: /interject <note>.".into())
+        }
+        "interject" => Ok(Command::Interject(arg.to_string())),
         "run" if arg.is_empty() => Err("Say which job: /run <job>.".into()),
         "run" => Ok(Command::Run(arg.to_string())),
         "agent" if arg.is_empty() => Err("Say which agent: /agent <name>.".into()),
@@ -108,6 +117,11 @@ mod tests {
         );
         assert_eq!(parse("/deny"), Some(Ok(Command::Deny(String::new()))));
         assert!(matches!(parse("/run"), Some(Err(_))));
+        assert_eq!(
+            parse("/interject use the blue one\nnot red"),
+            Some(Ok(Command::Interject("use the blue one\nnot red".into())))
+        );
+        assert!(matches!(parse("/interject  "), Some(Err(_))));
         assert!(matches!(parse("/stop now"), Some(Err(_))));
         let e = parse("/rm -rf").unwrap().unwrap_err();
         assert!(e.contains("Unknown command: /rm"), "{e}");

@@ -243,6 +243,8 @@
               <pre data-selectable>{e.text}</pre>
             {:else if e.type === "notice" || e.type === "asked" || e.type === "reply"}
               <pre data-selectable>{e.text}</pre>
+            {:else if e.type === "interjected"}
+              <pre data-selectable>{e.notes.join("\n\n")}</pre>
             {:else}
               <div class="empty">{i.block}</div>
             {/if}

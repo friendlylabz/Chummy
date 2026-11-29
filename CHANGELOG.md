@@ -11,6 +11,16 @@ release will say.
 
 ## Unreleased
 
+- **Tell an agent something mid-run.** Pause a chat run, click **Add a
+  note**, write what it should know, then **Add and resume**; or, while it
+  runs, **Note** beside Pause. In channels: `/pause`, `/interject <note>`,
+  `/resume` (or `/interject` while it runs). The agent reads the note before
+  its next step, and the note shows in the response where it did. Notes sent
+  to a paused run are kept with it, across restarts. It works with loops
+  that have the new **Interjections** block: the Chummy assistants (small,
+  medium and large) have it at the start of each turn, as *Your notes*;
+  saved copies of the built-in assistants are upgraded.
+
 - **Secrets** in Settings → Security and Privacy: choose how API keys,
   channel tokens and Chummy's own keys are kept. **Master key in keychain**
   keeps them in one encrypted file opened with a single keychain item, so

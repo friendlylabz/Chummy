@@ -70,9 +70,17 @@ unsafe* ask before each use unless you change that.
   any agent. If the model can't be reached (the server is off, the
   connection dropped, it's overloaded), a chat **pauses on its own**
   instead of ending, so nothing is lost: resume once the model is back.
+- **Tell it something mid-run**: pause it, click **Add a note** on its
+  paused note, write what it should know (“use the files in drafts/
+  instead”), then **Add and resume**. It reads the note before its next
+  step. While it runs, **Note** (beside Pause) does the same without
+  pausing. The note shows in the response where the agent took it. This
+  works with loops that have an *Interjections* block, as the Chummy
+  assistants do; if the run ends before it gets to the note, the chat
+  says so.
 - Each message you send gets **one response**, built as the run goes: what
   the agent says along the way, any question it asked with your answer,
-  and how it ended. Under it: how long the run took, then model calls, tool
+  your notes, and how it ended. Under it: how long the run took, then model calls, tool
   calls, steps, tokens used, how full the context is, and today's use of
   the model's daily limit.
 - **Agent logs** opens the run's log right there: model answers and
