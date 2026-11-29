@@ -17,6 +17,7 @@ pub mod loops;
 pub mod providers;
 pub mod review;
 pub mod sandbox;
+pub mod secrets;
 pub mod tools;
 
 pub type CmdResult<T> = Result<T, String>;

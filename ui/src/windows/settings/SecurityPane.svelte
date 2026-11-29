@@ -6,6 +6,7 @@
   import Toggle from "$lib/components/Toggle.svelte";
   import Button from "$lib/components/Button.svelte";
   import Icon from "$lib/components/Icon.svelte";
+  import SecretsSection from "./SecretsSection.svelte";
 
   let { gotoTools }: { gotoTools: () => void } = $props();
 
@@ -129,6 +130,8 @@
     />
   </div>
 </div>
+
+<SecretsSection />
 
 <div class="section-label">Sandbox</div>
 <p class="muted small intro">
@@ -364,8 +367,8 @@
 <div class="card card-pad">
   <p class="muted small" style="margin: 0 0 var(--space-3)">
     Settings, saved loops, chat history, run logs, tools, downloaded models and the local engine live here. Agents can
-    never see it, and it can never be an agent's workspace. API keys and the log key aren't here; they're in your
-    system keychain.
+    never see it, and it can never be an agent's workspace. API keys and the log key are only ever here encrypted, in
+    <span class="mono">secrets.vault</span>, or not here at all (see Secrets above).
   </p>
   <div class="mono small path" data-selectable>{info?.data_dir}</div>
   {#if info}

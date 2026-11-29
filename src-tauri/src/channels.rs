@@ -544,15 +544,28 @@ fn problem(message: &str) -> Live {
     }
 }
 
+/// The names of a channel's secrets: its secret fields and the key that
+/// seals what it keeps.
+pub fn secret_names(c: &ChannelConfig) -> Vec<String> {
+    let mut names: Vec<String> = chummy_channel::kind(&c.kind)
+        .map(|k| {
+            k.fields()
+                .iter()
+                .filter(|f| f.input == Field::Secret)
+                .map(|f| secret_key(&c.id, f.key))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.push(seal_key(&c.id));
+    names
+}
+
 /// Forgets a channel's secrets, what it kept and its folder (when it's
 /// deleted).
 pub fn forget(state: &AppState, c: &ChannelConfig) {
-    if let Some(k) = chummy_channel::kind(&c.kind) {
-        for f in k.fields().iter().filter(|f| f.input == Field::Secret) {
-            let _ = state.secrets.delete(&secret_key(&c.id, f.key));
-        }
+    for n in secret_names(c) {
+        let _ = state.secrets.delete(&n);
     }
-    let _ = state.secrets.delete(&seal_key(&c.id));
     let _ = std::fs::remove_dir_all(dir(state, &c.id));
 }
 

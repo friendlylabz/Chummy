@@ -9,6 +9,18 @@ the version (`## v0.1.5`) in the commit you tag. Keep each line short and
 about what people notice; `scripts/release-notes.mjs v0.1.5` shows what the
 release will say.
 
+## Unreleased
+
+- **Secrets** in Settings → Security and Privacy: choose how API keys,
+  channel tokens and Chummy's own keys are kept. **Master key in keychain**
+  keeps them in one encrypted file opened with a single keychain item, so
+  your keychain asks at most once; **All keys in keychain** is how Chummy
+  kept them until now; **None (Password)** locks them with a password
+  Chummy asks for at every start, and nothing runs until it's unlocked.
+  Save moves every secret over, checks them, then removes them from the
+  old place. New Chummy folders start with Master key in keychain; existing
+  ones keep All keys in keychain until you choose another.
+
 ## v0.1.8
 
 - **Breaking:** the Chummy assistant (small, medium and large) no longer

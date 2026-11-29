@@ -296,7 +296,7 @@ async fn accept(
         ReviewSource::Import { file_name } => {
             let id = state.library.new_id(&p.file.name);
             state.library.save(&id, &p.file)?;
-            state.trust.trust(&print);
+            state.trust().trust(&print);
             logged(
                 "Imported a loop and trusted it after a review",
                 fields(&[("file", file_name)]),
@@ -310,7 +310,7 @@ async fn accept(
             if chummy_flow::fingerprint(&now) != print {
                 return Err("The loop has changed since this review. Review it again.".into());
             }
-            state.trust.trust(&print);
+            state.trust().trust(&print);
             logged(
                 "Trusted a loop after a review",
                 fields(&[("id", id.clone())]),

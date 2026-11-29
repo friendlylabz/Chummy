@@ -169,6 +169,16 @@ pub struct Settings {
     /// than the whole settings file being set aside.
     #[serde(deserialize_with = "readable_channels")]
     pub channels: Vec<ChannelConfig>,
+    /// How secrets are kept (Security and Privacy → Secrets). A new folder
+    /// gets a vault with its master key in the keychain; a folder from
+    /// before this setting keeps every secret in the keychain, as it did,
+    /// until another way is saved. The vault's own header wins over this.
+    #[serde(default = "all_keys")]
+    pub secret_access: chummy_store::access::Access,
+}
+
+fn all_keys() -> chummy_store::access::Access {
+    chummy_store::access::Access::AllKeys
 }
 
 fn readable_channels<'de, D: serde::Deserializer<'de>>(
@@ -226,6 +236,7 @@ impl Default for Settings {
             logging: Logging::default(),
             sandbox: chummy_tools::SandboxSettings::default(),
             channels: Vec::new(),
+            secret_access: chummy_store::access::Access::MasterKey,
         }
     }
 }

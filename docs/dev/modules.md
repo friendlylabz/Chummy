@@ -22,7 +22,7 @@ ui/          Svelte 5 frontend, one Vite page per window
 | `sandbox` | The **folder jail**: validating a workspace choice, the always-refused places (`protected.rs`), and `Jail`, file access through a `cap-std` handle so nothing escapes the folder. |
 | `scheduler` | Jobs and triggers, the run planner, folder watching, run history, and the `AskBroker` that carries every question and approval. |
 | `log` | The system log, run logs (JSON lines, one file per run), log encryption (XChaCha20-Poly1305, key export with Argon2id), search and retention. |
-| `store` | The Chummy folder layout, atomic versioned JSON documents with backups, secrets in the OS keychain, and the **pause vault** (`paused.rs`: paused chat runs sealed with one-time keys held in the keychain). |
+| `store` | The Chummy folder layout, atomic versioned JSON documents with backups, secrets (in the vault, `vault.rs`, opened with a master key in the OS keychain or a password, or each in the keychain; `access.rs`), and the **pause vault** (`paused.rs`: paused chat runs sealed with one-time keys held in the keychain). |
 | `local` | The basic built-in engine: Hugging Face checks, downloads, memory estimates, the uv-installed runtime, and `engine/chummy_engine.py` (with a `--fake` model for tests). |
 | `http` | Shared HTTP clients: the operating system checks certificates, and errors say what went wrong. |
 

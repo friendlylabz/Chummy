@@ -83,7 +83,7 @@ crates/          Pure Rust libraries, no Tauri dependency, tested on their own
   llm/           Provider configs, adapters (OpenAI-compatible, Anthropic, Gemini), probe
   local/         Built-in engine: HF inspection, estimates, downloads, runtime, process
     engine/      chummy_engine.py: the OpenAI-compatible transformers server
-  store/         Chummy folder layout, atomic versioned JSON, keychain secrets
+  store/         Chummy folder layout, atomic versioned JSON, the secrets vault
   flow/          Loop format, block catalog, validation, the loop engine, templates
     templates/   The Chummy assistants' loop files (small, medium, large) and their generator (make_templates.py, assistant.py, small.py, large.py)
   tools/         Python tools: format, locks, installer, sandboxes (Wasm, container, OpenShell)

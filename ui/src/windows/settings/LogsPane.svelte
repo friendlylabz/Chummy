@@ -103,7 +103,7 @@
       <div class="row-title">Encrypt run logs <KeyTip /></div>
       <div class="row-sub">
         Run logs can hold your messages, answers, text from files and anything secret that passed through a run. With
-        this on, they're sealed with a key kept in your system keychain (XChaCha20-Poly1305).
+        this on, they're sealed with a key kept with your secrets (XChaCha20-Poly1305).
       </div>
     </div>
     <Toggle checked={logging.encrypt} label="Encrypt run logs" disabled={logging.runs === "off"} onchange={(v) => set({ encrypt: v })} />
@@ -113,7 +113,7 @@
 <div class="section-label">Log key</div>
 <div class="card card-pad">
   {#if status.error}
-    <div class="notice danger"><Icon name="x-circle" size={16} /><span>{status.error} Encrypted run logs can't be written or read until the keychain works.</span></div>
+    <div class="notice danger"><Icon name="x-circle" size={16} /><span>{status.error} Encrypted run logs can't be written or read until your secrets can be.</span></div>
   {:else if status.fingerprint}
     <div class="key">
       <Icon name="key" size={18} />

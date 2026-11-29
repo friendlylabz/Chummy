@@ -73,7 +73,7 @@ pub fn save_loop(
         && !state.library.load(&id).is_ok_and(|old| state.trusted(&old));
     state.library.save(&id, &file)?;
     if !replaces_untrusted {
-        state.trust.trust(&chummy_flow::fingerprint(&file));
+        state.trust().trust(&chummy_flow::fingerprint(&file));
     }
     changed(&app, &state);
     Ok(id)

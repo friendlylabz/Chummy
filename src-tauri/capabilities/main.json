@@ -39,6 +39,8 @@
     "allow-close-activity",
     "allow-close-choice",
     "allow-log-key-status",
-    "allow-open-link"
+    "allow-open-link",
+    "allow-secrets-status",
+    "allow-unlock-secrets"
   ]
 }

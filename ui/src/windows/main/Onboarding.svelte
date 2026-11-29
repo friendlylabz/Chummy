@@ -113,7 +113,7 @@
   </p>
   <p class="note">
     <Icon name="key" size={14} />
-    Every run is logged, encrypted with a key in your keychain.
+    Every run is logged, encrypted with a key kept with your secrets.
     <KeyTip />
   </p>
 </section>

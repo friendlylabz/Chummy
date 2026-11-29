@@ -76,6 +76,9 @@
     "allow-export-log-key",
     "allow-import-log-key",
     "allow-open-link",
-    "allow-review-library-loop"
+    "allow-review-library-loop",
+    "allow-secrets-status",
+    "allow-save-secrets",
+    "allow-chummyd-password-problem"
   ]
 }

@@ -7,13 +7,14 @@ use std::path::{Path, PathBuf};
 use chummy_log::crypt::LogKey;
 use chummy_log::runs::LogOptions;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use chummy_local::engine::Engine;
 use chummy_local::runtime::RuntimePaths;
 use chummy_sandbox::Protected;
 use chummy_scheduler::Manager;
-use chummy_store::secrets::{Keychain, SecretStore};
+use chummy_store::access::{Access, Secrets};
+use chummy_store::secrets::SecretStore;
 use chummy_store::{ChummyDirs, JsonDoc, Recovery};
 use chummy_tools::sandbox::{ContainerSandbox, NativeSandbox, OpenShellSandbox};
 use chummy_tools::{Health, SandboxBackend, SandboxKind, SandboxSettings, ToolHost, ToolPaths};
@@ -27,7 +28,8 @@ use crate::trust::TrustStore;
 use chummy_agent::library::{Library, LoopSummary};
 use chummy_flow::LoopFile;
 
-/// Keychain service name for all of Chummy's secrets.
+/// Keychain service name for Chummy's secrets (or the vault's master key).
+#[cfg_attr(test, allow(dead_code))]
 pub const KEYCHAIN_SERVICE: &str = "com.friendlylabz.chummy";
 /// The keychain entry holding the run log key.
 pub const LOG_KEY_SECRET: &str = "log-key";
@@ -39,12 +41,15 @@ pub use chummy_session::RunInfo;
 pub struct AppState {
     pub dirs: ChummyDirs,
     pub protected: Protected,
-    pub secrets: Box<dyn SecretStore>,
+    /// Every secret: in the vault (opened with a master key in the
+    /// keychain, or a password) or each in the keychain.
+    pub secrets: Arc<Secrets>,
     pub runtime: RuntimePaths,
     pub engine: Engine,
     pub library: Library,
-    /// The loops that may run and be opened without a review.
-    pub trust: TrustStore,
+    /// The loops that may run and be opened without a review. Opened
+    /// again once Chummy is unlocked (its key is a secret).
+    trust: RwLock<TrustStore>,
     /// Loops waiting in the Review window, by token.
     reviews: Mutex<crate::commands::review::Reviews>,
     settings: Mutex<Settings>,
@@ -157,7 +162,13 @@ impl AppState {
         let engine = Engine::new(&runtime.python, &runtime.engine_dir);
         let library = Library::new(&dirs.loops);
         library.upgrade_builtins();
-        let secrets: Box<dyn SecretStore> = Box::new(Keychain::new(KEYCHAIN_SERVICE));
+        let secrets = Arc::new(Secrets::open(os_keychain(), &dirs.root, s.secret_access));
+        // The vault says how it's locked; the settings follow.
+        let access = secrets.access();
+        if s.secret_access != access {
+            s.secret_access = access;
+            let _ = doc.save(&s);
+        }
         let trust = TrustStore::open(
             &dirs.root.join("trusted-loops.json"),
             secrets.as_ref(),
@@ -166,7 +177,7 @@ impl AppState {
         Ok(Self {
             secrets,
             library,
-            trust,
+            trust: RwLock::new(trust),
             reviews: Mutex::new(HashMap::new()),
             engine,
             runtime,
@@ -207,9 +218,74 @@ impl AppState {
     pub fn loops(&self) -> Vec<LoopSummary> {
         let mut list = self.library.list();
         for l in &mut list {
-            l.trusted = !l.fingerprint.is_empty() && self.trust.is_trusted(&l.fingerprint);
+            l.trusted = !l.fingerprint.is_empty() && self.trust().is_trusted(&l.fingerprint);
         }
         list
+    }
+
+    /// The list of trusted loops.
+    pub fn trust(&self) -> std::sync::RwLockReadGuard<'_, TrustStore> {
+        self.trust.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Opens the list of trusted loops again (once its key can be read).
+    pub fn reopen_trust(&self) {
+        let t = TrustStore::open(
+            &self.dirs.root.join("trusted-loops.json"),
+            self.secrets.as_ref(),
+            || self.library.prints(),
+        );
+        *self.trust.write().unwrap_or_else(|e| e.into_inner()) = t;
+    }
+
+    /// The names of every secret Chummy keeps, worked out from the settings
+    /// and the paused runs: how the secrets in the keychain are found when
+    /// they're moved (the keychain can't list them).
+    pub fn secret_names(&self) -> Vec<String> {
+        let s = self.settings();
+        let mut names: Vec<String> = vec![
+            LOG_KEY_SECRET.into(),
+            crate::trust::TRUST_KEY_SECRET.into(),
+            HF_TOKEN_KEY.into(),
+        ];
+        names.extend(s.providers.iter().map(|p| p.secret_key()));
+        for c in &s.channels {
+            names.extend(crate::channels::secret_names(c));
+        }
+        names.extend(
+            self.vault
+                .list()
+                .iter()
+                .map(|(agent, chat)| chummy_store::paused::key_name(agent, chat)),
+        );
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// Moves every secret to `to` (see [`Secrets::switch`]) and records the
+    /// choice in the settings. Slow in password mode: call it off the main
+    /// thread.
+    pub fn switch_secrets(
+        &self,
+        app: &AppHandle,
+        to: Access,
+        password: Option<&str>,
+    ) -> Result<usize, String> {
+        let names = self.secret_names();
+        let moved = self.secrets.switch(to, password, &names)?;
+        *lock(&self.log_key) = None;
+        chummy_log::system::log(
+            chummy_log::system::Level::Warn,
+            "security",
+            "Secrets are now kept another way",
+            &[
+                ("access", &format!("{to:?}")),
+                ("moved", &moved.to_string()),
+            ],
+        );
+        self.update(app, |s| s.secret_access = to)?;
+        Ok(moved)
     }
 
     pub fn lock_reviews(&self) -> std::sync::MutexGuard<'_, crate::commands::review::Reviews> {
@@ -218,7 +294,7 @@ impl AppState {
 
     /// Whether a loop may run and be opened without a review.
     pub fn trusted(&self, file: &LoopFile) -> bool {
-        self.trust.is_trusted(&chummy_flow::fingerprint(file))
+        self.trust().is_trusted(&chummy_flow::fingerprint(file))
     }
 
     /// A library loop, refused if it isn't trusted.
@@ -421,18 +497,18 @@ impl AppState {
         let stored = self
             .secrets
             .get(LOG_KEY_SECRET)
-            .map_err(|e| format!("The keychain couldn't be read: {e}"))?;
+            .map_err(|e| format!("Your secrets couldn't be read: {e}"))?;
         let key = match stored {
             Some(s) => LogKey::from_base64(&s)?,
             None if create => {
                 let k = LogKey::generate()?;
                 self.secrets
                     .set(LOG_KEY_SECRET, &k.to_base64())
-                    .map_err(|e| format!("The log key couldn't be saved in the keychain: {e}"))?;
+                    .map_err(|e| format!("The log key couldn't be saved: {e}"))?;
                 chummy_log::system::log(
                     chummy_log::system::Level::Info,
                     "security",
-                    "Made a new log key and saved it in the keychain",
+                    "Made a new log key and saved it with your secrets",
                     &[("fingerprint", &k.fingerprint())],
                 );
                 k
@@ -447,7 +523,7 @@ impl AppState {
     pub fn set_log_key(&self, key: LogKey) -> Result<(), String> {
         self.secrets
             .set(LOG_KEY_SECRET, &key.to_base64())
-            .map_err(|e| format!("The log key couldn't be saved in the keychain: {e}"))?;
+            .map_err(|e| format!("The log key couldn't be saved: {e}"))?;
         *lock(&self.log_key) = Some(key);
         Ok(())
     }
@@ -477,8 +553,8 @@ impl AppState {
     }
 }
 
-/// Paused chat runs are sealed in `paused/` with a key per run that only the
-/// OS keychain holds.
+/// Paused chat runs are sealed in `paused/` with a key per run that's kept
+/// only with the secrets (never next to the run).
 impl chummy_session::PausedStore for AppState {
     fn seal(&self, agent: &str, chat: &str, bytes: &[u8]) -> Result<(), String> {
         self.vault
@@ -522,6 +598,18 @@ impl chummy_session::PausedStore for AppState {
     }
 }
 
+/// The OS keychain (in tests, one in memory, so they never touch yours).
+fn os_keychain() -> Arc<dyn SecretStore> {
+    #[cfg(not(test))]
+    {
+        Arc::new(chummy_store::secrets::Keychain::new(KEYCHAIN_SERVICE))
+    }
+    #[cfg(test)]
+    {
+        Arc::new(chummy_store::secrets::MemorySecrets::default())
+    }
+}
+
 /// The HTTP client for the tool runtime's downloads.
 pub fn tools_http() -> reqwest::Client {
     chummy_http::builder()
@@ -549,6 +637,25 @@ mod tests {
         assert!(tmp.path().join("chummy/models").is_dir());
         assert!(tmp.path().join("chummy/chats").is_dir());
         assert!(state.recovery.is_none());
+    }
+
+    #[test]
+    fn a_new_folder_keeps_secrets_in_a_vault_and_an_older_one_in_the_keychain() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = AppState::open(&tmp.path().join("new"), &[]).unwrap();
+        assert_eq!(state.secrets.access(), Access::MasterKey);
+        assert_eq!(state.settings().secret_access, Access::MasterKey);
+        assert!(tmp.path().join("new/secrets.vault").exists());
+        state.secrets.set(LOG_KEY_SECRET, "k").unwrap();
+        assert!(state.secret_names().contains(&LOG_KEY_SECRET.to_string()));
+
+        // A folder from before the setting: its secrets are in the keychain.
+        let old = tmp.path().join("old");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("settings.json"), r#"{"version": 4}"#).unwrap();
+        let state = AppState::open(&old, &[]).unwrap();
+        assert_eq!(state.secrets.access(), Access::AllKeys);
+        assert!(!old.join("secrets.vault").exists());
     }
 
     #[test]

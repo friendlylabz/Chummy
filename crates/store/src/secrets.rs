@@ -1,6 +1,7 @@
-//! Secrets (API keys, tokens) live in the OS keychain, never in the Chummy
-//! folder: Keychain on macOS, Credential Manager on Windows, and the Secret
-//! Service (GNOME Keyring, KWallet) on Linux.
+//! The OS keychain: Keychain on macOS, Credential Manager on Windows, and
+//! the Secret Service (GNOME Keyring, KWallet) on Linux. Depending on
+//! Security and Privacy → Secrets, it holds every secret (API keys, tokens)
+//! or only the master key of the secrets vault (see [`crate::access`]).
 //!
 //! Code that needs secrets takes `&dyn SecretStore`, so tests can use
 //! [`MemorySecrets`].
@@ -19,6 +20,9 @@ pub enum SecretError {
     Unavailable(String),
     #[error("Keychain error: {0}")]
     Other(String),
+    /// Password mode, before the password was entered.
+    #[error("Chummy is locked. Unlock it with your password first.")]
+    Locked,
 }
 
 pub trait SecretStore: Send + Sync {
@@ -112,6 +116,12 @@ impl SecretStore for Keychain {
 /// In-memory store for tests.
 #[derive(Default)]
 pub struct MemorySecrets(Mutex<HashMap<String, String>>);
+
+impl MemorySecrets {
+    pub fn is_empty(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
+}
 
 impl SecretStore for MemorySecrets {
     fn get(&self, key: &str) -> Result<Option<String>, SecretError> {

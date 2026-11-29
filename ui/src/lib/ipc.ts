@@ -127,6 +127,20 @@ export interface Settings {
   sandbox: SandboxSettings;
 }
 
+/** How secrets are kept (Security and Privacy → Secrets). */
+export type SecretAccess = "all_keys" | "master_key" | "password";
+export interface SecretsStatus {
+  access: SecretAccess;
+  /** Waiting for the password. */
+  locked: boolean;
+  /** Why the secrets can't be used, if they can't. */
+  problem: string | null;
+  /** The secrets file was damaged or replaced and its backup was used. */
+  recovered: boolean;
+  /** How many secrets there are (not known for All keys in keychain). */
+  count: number | null;
+}
+
 export type CloseAction = "ask" | "quit" | "tray";
 export interface General {
   close: CloseAction;
@@ -1290,6 +1304,19 @@ export const commands = {
     call<ChummydSources>("chummyd_sources", undefined, () => ({ agents: [], jobs: [], time_zone: "UTC" })),
   chummydCheck: (draft: ChummydDraft) =>
     call<ChummydReport>("chummyd_check", { draft }, () => ({ errors: [], warnings: [] })),
+  secretsStatus: () =>
+    call<SecretsStatus>("secrets_status", undefined, () => ({
+      access: "master_key",
+      locked: false,
+      problem: null,
+      recovered: false,
+      count: 0,
+    })),
+  /** Unlocks Chummy with its password. */
+  unlockSecrets: (password: string) => call<void>("unlock_secrets", { password }),
+  /** Keeps secrets another way (or with a new password); how many were moved. */
+  saveSecrets: (access: SecretAccess, password: string | null) =>
+    call<number>("save_secrets", { access, password }, () => 0),
   chummydPasswordProblem: (password: string) =>
     call<string | null>("chummyd_password_problem", { password }, () => null),
   chummydGeneratePassword: () => call<string>("chummyd_generate_password", undefined, () => "abcde-fghij-kmnpq-rstuv-wxyz2"),
@@ -1449,6 +1476,7 @@ export const events = {
   onChatsChanged: (cb: (e: { agent_id: string; index: ChatIndex }) => void) => on("chats:changed", cb),
   onToolsChanged: (cb: (s: ToolsStatus) => void) => on("tools:changed", cb),
   onSandboxChanged: (cb: (s: SandboxStatus) => void) => on("sandbox:changed", cb),
+  onSecretsChanged: (cb: (s: SecretsStatus) => void) => on("secrets:changed", cb),
   onToolsProgress: (cb: (p: ToolsProgress) => void) => on("tools:progress", cb),
   onAsksChanged: (cb: (p: Pending[]) => void) => on("asks:changed", cb),
   onJobsChanged: (cb: (o: JobsOverview) => void) => on("jobs:changed", cb),
