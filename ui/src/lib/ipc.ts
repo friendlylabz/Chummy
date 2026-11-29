@@ -555,6 +555,22 @@ export interface ChatMessage {
   from?: string;
   run?: RunSummary;
 }
+/** A running run as a window needs it after opening or reloading. */
+export interface RunLive {
+  /** What it has said so far: replies, and questions with their answers. */
+  said: { role: "assistant" | "question" | "answer"; text: string }[];
+  /** The block running now, and its label. */
+  block: string | null;
+  label: string;
+  /** What the current block's model call has written so far (its end). */
+  streaming: string;
+  /** A block is waiting for your answer. */
+  waiting: boolean;
+  blocks: Record<string, BlockState>;
+  /** Asked to pause after its current block. */
+  pausing: boolean;
+}
+
 export interface RunInfo {
   run_id: string;
   agent_id: string | null;
@@ -785,6 +801,8 @@ export interface ChatMeta {
   created_at: number;
   updated_at: number;
   messages: number;
+  /** You named it: its first message and the model don't rename it. */
+  named?: boolean;
 }
 
 /** An agent's chats (newest first) and the open one. */
@@ -1238,6 +1256,9 @@ export const commands = {
   newChat: (agentId: string) => call<ChatMeta>("new_chat", { agentId }),
   setActiveChat: (agentId: string, chatId: string) => call<void>("set_active_chat", { agentId, chatId }),
   deleteChat: (agentId: string, chatId: string) => call<boolean>("delete_chat", { agentId, chatId }),
+  /** Names a chat (it keeps that name). */
+  renameChat: (agentId: string, chatId: string, title: string) =>
+    call<void>("rename_chat", { agentId, chatId, title }, () => undefined),
   deleteChatMessage: (agentId: string, chatId: string, messageId: string) =>
     call<void>("delete_chat_message", { agentId, chatId, messageId }),
   restoreChatMessage: (agentId: string, chatId: string, messageId: string) =>
@@ -1283,6 +1304,8 @@ export const commands = {
   listRuns: () => call<RunInfo[]>("list_runs", undefined, () => []),
   /** What a running run's Pane output blocks have shown, newest first. */
   runPane: (runId: string) => call<string[]>("run_pane", { runId }, () => []),
+  /** What a running run has said and is doing now (null once it's over). */
+  runLive: (runId: string) => call<RunLive | null>("run_live", { runId }, () => null),
   recentRuns: () => call<RecentRun[]>("recent_runs", undefined, () => []),
 
   /** Every kind of channel, for the forms. */

@@ -62,6 +62,8 @@ fn main() {
             "list_paused",
             "list_runs",
             "run_pane",
+            "run_live",
+            "rename_chat",
             "recent_runs",
             "chummyd_sources",
             "chummyd_check",

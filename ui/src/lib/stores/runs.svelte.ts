@@ -68,17 +68,28 @@ class RunsStore {
   private statusQueue: StatusUpdate[] = [];
   /** What the panel was last told for each run. */
   private shown = new Map<string, string>();
+  /** For runs being caught up: which kinds of event came meanwhile (those
+   *  are newer than what catching up brings). */
+  private seenSince = new Map<string, Set<string>>();
 
-  async init() {
+  /**
+   * Starts following runs. `live`: also catch up on runs already going
+   * (what they've said, the step they're on, their log so far), for windows
+   * that show a run's progress, such as the chat after a reload.
+   */
+  async init({ live = false }: { live?: boolean } = {}) {
     if (this.started) return;
     this.started = true;
     // Runs already going when this window opened: their start is known to
     // the second; new ones are timed from the moment they're announced.
-    for (const info of await commands.listRuns()) this.add(info, info.started_at * 1000);
+    const going = await commands.listRuns().catch(() => []);
+    for (const info of going) this.add(info, info.started_at * 1000);
+    if (live) for (const info of going) this.seenSince.set(info.run_id, new Set());
     await events.onRunStarted((info) => this.add(info, Date.now()));
     await events.onRunEvent(({ run_id, event }) => {
       const r = this.runs[run_id];
       if (!r) return;
+      this.seenSince.get(run_id)?.add(event.type);
       const entry = entryOf(event);
       if (entry) r.entries.push(entry);
       switch (event.type) {
@@ -141,6 +152,44 @@ class RunsStore {
       // Keep finished runs briefly so views can show the result.
       setTimeout(() => delete this.runs[run_id], r.info.source === "test" ? 600_000 : 1500);
     });
+    // Only now that events come in: anything after this is in them.
+    if (live) await Promise.all(going.map((info) => this.catchUp(info.run_id)));
+  }
+
+  /**
+   * Fills in a run that was already going when this window opened (or
+   * reloaded): what it has said, the step it's on and what that step has
+   * written, whether it waits for you, and its log so far. What events
+   * brought meanwhile is newer, so it wins.
+   */
+  private async catchUp(runId: string) {
+    const [now, log] = await Promise.all([
+      commands.runLive(runId).catch(() => null),
+      commands.readRunLog(runId).catch(() => null),
+    ]);
+    const r = this.runs[runId];
+    const seen = this.seenSince.get(runId) ?? new Set<string>();
+    this.seenSince.delete(runId);
+    if (!r || r.outcome) return;
+    if (now) {
+      const size = (ps: { text: string }[]) => ps.reduce((n, p) => n + p.text.length, 0);
+      // Rust's copy is everything said up to when it was read; events
+      // since are in this window's copy too.
+      if (size(now.said) >= size(r.parts)) r.parts = now.said.map((p) => ({ role: p.role, text: p.text }));
+      for (const [block, state] of Object.entries(now.blocks)) r.blocks[block] ??= state;
+      if (!seen.has("block_state") && now.block) {
+        r.current = now.block;
+        r.currentLabel = now.label;
+        r.streaming = now.streaming + r.streaming;
+        this.queueStatus(runId, now.block, now.label);
+      }
+      if (!seen.has("asked") && !seen.has("answered")) r.waitingForYou = now.waiting;
+      if (now.pausing) r.pausing = true;
+      if (now.waiting && !seen.has("answered")) {
+        r.activity.push({ kind: "notice", block: now.block ?? "", text: "Waiting for your answer…" });
+      }
+    }
+    if (log && log.length >= r.entries.length) r.entries = log;
   }
 
   private add(info: RunInfo, startedMs: number) {

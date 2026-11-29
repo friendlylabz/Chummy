@@ -92,7 +92,13 @@ pub async fn title_chat(
     let Some(title) = clean_title(&answer.text) else {
         return;
     };
-    if let Ok(index) = chats::rename(&state.chats.root, &agent_id, &chat_id, &title) {
+    if let Ok(index) = chats::rename(
+        &state.chats.root,
+        &agent_id,
+        &chat_id,
+        &title,
+        chats::Namer::Chummy,
+    ) {
         crate::commands::chat::emit_index(&app, &agent_id, index);
         syslog::log(
             Level::Info,

@@ -86,8 +86,15 @@ unsafe* ask before each use unless you change that.
   newest at the top. The × closes it. Drag the panel's left edge to make
   it wider or narrower (double-click the edge to reset); the chat grows
   with the window.
+- The Sessions panel's **Recent runs** (the last three of each agent) open
+  the chat a run was in, at its response, highlighted for a moment.
+- Reloading the window (F5) while an agent works loses nothing: the
+  response so far, the step it's on and its Agent logs come back.
 - The chat picker (next to the agent picker) starts a **New chat** or opens
-  an earlier one. An agent's chats can run side by side.
+  an earlier one. An agent's chats can run side by side. The pencil beside
+  a chat's trash can renames it (Enter saves, Escape cancels); a chat you
+  name keeps that name, instead of taking its first message or a name from
+  the model.
 - The trash can under a message, or under a whole response, deletes it
   (the agent won't see it either); **Undo** brings it back.
 - In the message box, **Ctrl+Z** (Cmd+Z on a Mac) undoes typing a word at a

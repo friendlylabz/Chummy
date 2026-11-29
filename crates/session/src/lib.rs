@@ -31,7 +31,7 @@ pub use run::{
     active_chat, answer, append, discard_paused, emit_index, host, msg_id, pause_run, prepare,
     resume_run, run_job, send_message, snapshot, test_run,
 };
-pub use runs::{PANE_LINES, RunInfo, Said};
+pub use runs::{Live, PANE_LINES, RunInfo, RunLive, Said};
 pub use store::{ChatStore, PausedOpenError, PausedStore};
 
 /// How many finished runs are kept for each agent (see [`Session::recent`]).
@@ -132,6 +132,18 @@ impl Session {
                 .map(|r| r.pane.iter().rev().cloned().collect())
                 .unwrap_or_default(),
         }
+    }
+
+    /// What a running run has said so far and is doing now (`None` when it
+    /// isn't running).
+    pub fn live(&self, run_id: &str) -> Option<RunLive> {
+        let runs = lock(&self.runs);
+        let r = runs.get(run_id)?;
+        Some(RunLive {
+            said: lock(&r.said).clone(),
+            live: lock(&r.live).clone(),
+            pausing: r.pause.as_ref().is_some_and(|p| p.load(Ordering::Relaxed)),
+        })
     }
 
     /// Runs that finished lately, newest first: [`RECENT_PER_AGENT`] for

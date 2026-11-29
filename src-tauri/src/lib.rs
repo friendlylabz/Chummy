@@ -154,6 +154,8 @@ pub fn run() {
             chat::list_paused,
             chat::list_runs,
             chat::run_pane,
+            chat::run_live,
+            chat::rename_chat,
             chat::recent_runs,
             chummyd::chummyd_sources,
             chummyd::chummyd_check,

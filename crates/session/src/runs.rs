@@ -43,6 +43,75 @@ pub struct RunInfo {
     /// Saved to the chat as one response when the run ends.
     #[serde(skip)]
     pub said: Arc<Mutex<Vec<Said>>>,
+    /// What it's doing now, for a window that opens (or reloads) while it
+    /// runs.
+    #[serde(skip)]
+    pub live: Arc<Mutex<Live>>,
+}
+
+/// What a run is doing now (see [`RunInfo::live`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Live {
+    /// The block running now, and its label.
+    pub block: Option<String>,
+    pub label: String,
+    /// What the current block's model call has written so far (its last
+    /// [`STREAM_KEEP`] bytes or so).
+    pub streaming: String,
+    /// A block is waiting for the user's answer.
+    pub waiting: bool,
+    /// The latest state of every block that has done anything.
+    pub blocks: std::collections::BTreeMap<String, chummy_flow::BlockState>,
+}
+
+/// About how much streamed text [`Live`] keeps.
+pub const STREAM_KEEP: usize = 4000;
+
+impl Live {
+    /// Takes in a run's event.
+    pub fn see(&mut self, event: &chummy_flow::Event) {
+        use chummy_flow::{BlockState, Event};
+        match event {
+            Event::BlockState {
+                block,
+                label,
+                state,
+            } => {
+                self.blocks.insert(block.clone(), *state);
+                if *state == BlockState::Running {
+                    self.block = Some(block.clone());
+                    self.label = label.clone();
+                    self.streaming.clear();
+                } else if self.block.as_deref() == Some(block) {
+                    self.block = None;
+                }
+            }
+            Event::LlmText { text, .. } => {
+                self.streaming.push_str(text);
+                if self.streaming.len() > STREAM_KEEP * 2 {
+                    let mut cut = self.streaming.len() - STREAM_KEEP;
+                    while !self.streaming.is_char_boundary(cut) {
+                        cut += 1;
+                    }
+                    self.streaming.drain(..cut);
+                }
+            }
+            Event::Asked { .. } => self.waiting = true,
+            Event::Answered { .. } => self.waiting = false,
+            _ => {}
+        }
+    }
+}
+
+/// A running run as a window needs it after opening or reloading: what it
+/// has said so far, and what it's doing now.
+#[derive(Debug, Clone, Serialize)]
+pub struct RunLive {
+    pub said: Vec<Said>,
+    #[serde(flatten)]
+    pub live: Live,
+    /// It was asked to pause after its current block.
+    pub pausing: bool,
 }
 
 /// One part of a chat run's response.
@@ -71,3 +140,68 @@ impl Said {
 
 /// Lines a run's pane keeps; older ones are dropped.
 pub const PANE_LINES: usize = 500;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chummy_flow::{BlockState, Event};
+
+    fn state(block: &str, state: BlockState) -> Event {
+        Event::BlockState {
+            block: block.into(),
+            label: format!("Doing {block}"),
+            state,
+        }
+    }
+
+    #[test]
+    fn live_follows_the_run() {
+        let mut l = Live::default();
+        l.see(&state("a", BlockState::Running));
+        l.see(&Event::LlmText {
+            block: "a".into(),
+            text: "Hel".into(),
+        });
+        l.see(&Event::LlmText {
+            block: "a".into(),
+            text: "lo".into(),
+        });
+        assert_eq!(
+            (l.block.as_deref(), l.label.as_str(), l.streaming.as_str()),
+            (Some("a"), "Doing a", "Hello")
+        );
+        l.see(&Event::Asked {
+            block: "a".into(),
+            text: "Which?".into(),
+        });
+        assert!(l.waiting);
+        l.see(&Event::Answered { block: "a".into() });
+        assert!(!l.waiting);
+        // Another block starting: its own text from scratch.
+        l.see(&state("b", BlockState::Running));
+        assert_eq!((l.block.as_deref(), l.streaming.as_str()), (Some("b"), ""));
+        // A block finishing that isn't the current one changes nothing.
+        l.see(&state("a", BlockState::Done));
+        assert_eq!(l.block.as_deref(), Some("b"));
+        l.see(&state("b", BlockState::Done));
+        assert_eq!(l.block, None);
+        assert_eq!(l.blocks.get("a"), Some(&BlockState::Done));
+
+        // Long streams keep about their last STREAM_KEEP bytes, cut at a
+        // character.
+        l.see(&state("c", BlockState::Running));
+        for _ in 0..STREAM_KEEP {
+            l.see(&Event::LlmText {
+                block: "c".into(),
+                text: "é…".into(),
+            });
+        }
+        assert!(
+            l.streaming.len() <= STREAM_KEEP * 2,
+            "{}",
+            l.streaming.len()
+        );
+        assert!(l.streaming.len() >= STREAM_KEEP);
+        assert!(l.streaming.ends_with("é…"));
+    }
+}

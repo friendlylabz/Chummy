@@ -39,7 +39,7 @@
   onMount(() => {
     setup.init();
     chat.init();
-    runs.init();
+    runs.init({ live: true });
     asks.init();
     paused.init();
     events.onCloseRequested((a) => (closing = a));

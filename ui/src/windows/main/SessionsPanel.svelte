@@ -5,6 +5,7 @@
   import { settings } from "$lib/stores/settings.svelte";
   import { asks } from "$lib/stores/asks.svelte";
   import { paused } from "$lib/stores/paused.svelte";
+  import { chat } from "$lib/stores/chat.svelte";
   import { ago } from "$lib/format";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Icon from "$lib/components/Icon.svelte";
@@ -83,9 +84,11 @@
   });
   const openLog = (runId: string) => commands.openWindow("logs", `run:${runId}`);
 
-  /** Opens a chat (and its agent). */
-  async function openChat(agentId: string | null | undefined, chatId: string | null | undefined) {
+  /** Opens a chat (and its agent); with `runId`, shows that run's response
+   *  in it. */
+  async function openChat(agentId: string | null | undefined, chatId: string | null | undefined, runId?: string) {
     if (!agentId) return;
+    if (runId) chat.focusRun(runId);
     if (chatId) await commands.setActiveChat(agentId, chatId).catch(() => {});
     if (agentId !== settings.current.active_agent) await commands.setActiveAgent(agentId);
   }
@@ -317,7 +320,13 @@
             {@const row = recentRow(r)}
             <div class="run recent">
               <span class="ended" class:bad={r.status === "failed" || r.status === "limit"}></span>
-              <button class="run-text" type="button" disabled={!r.chat_id} title={r.chat_id ? "Open this chat" : undefined} onclick={() => openChat(r.agent_id, r.chat_id)}>
+              <button
+                class="run-text"
+                type="button"
+                disabled={!r.chat_id}
+                title={r.chat_id ? "Show this response in its chat" : undefined}
+                onclick={() => openChat(r.agent_id, r.chat_id, r.run_id)}
+              >
                 <div class="run-title">{row.title}</div>
                 {#if row.chat}<div class="run-chat"><Icon name="chat" size={12} /><span>{row.chat}</span></div>{/if}
                 <div class="run-step">{statusText[r.status] ?? r.status} · {ago(r.finished_at)}</div>

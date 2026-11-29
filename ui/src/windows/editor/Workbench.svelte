@@ -142,7 +142,7 @@
 
   onMount(() => {
     loops.init();
-    runs.init();
+    runs.init({ live: true });
     asks.init();
     const go = (section: string) => {
       if (section === "import") guard(importLoop);

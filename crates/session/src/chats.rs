@@ -101,6 +101,9 @@ pub struct ChatMeta {
     pub updated_at: u64,
     #[serde(default)]
     pub messages: u32,
+    /// You named it: its first message and the model don't rename it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
 }
 
 /// An agent's chats, newest first, and the open one.
@@ -198,6 +201,7 @@ fn blank(id: String) -> ChatMeta {
         created_at: t,
         updated_at: t,
         messages: 0,
+        named: false,
     }
 }
 
@@ -223,6 +227,7 @@ fn migrate_legacy(root: &Path, agent: &str, ix: &mut ChatIndex) -> Result<bool, 
         created_at: log.messages.first().map(|m| m.at).unwrap_or(last),
         updated_at: last,
         messages: log.messages.len() as u32,
+        named: false,
     });
     ix.active.get_or_insert(id);
     let _ = std::fs::remove_file(&legacy);
@@ -319,7 +324,7 @@ pub fn append(
         log.messages.drain(..extra);
     }
     doc.save(&log).map_err(|e| e.to_string())?;
-    if meta.title == NEW_CHAT && message.role == "user" {
+    if meta.title == NEW_CHAT && !meta.named && message.role == "user" {
         meta.title = title_from(&message.text);
     }
     meta.updated_at = now();
@@ -447,13 +452,36 @@ pub fn clear(root: &Path, agent: &str, chat: &str) -> Result<ChatIndex, String> 
     save_index(root, agent, ix)
 }
 
-/// Renames a chat. Returns the updated index.
-pub fn rename(root: &Path, agent: &str, chat: &str, title: &str) -> Result<ChatIndex, String> {
+/// Who renames a chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Namer {
+    /// You: the name stays (see [`ChatMeta::named`]).
+    You,
+    /// Chummy (the model naming a chat after its first reply): not a chat
+    /// you named.
+    Chummy,
+}
+
+/// Renames a chat. Returns the updated index. Chummy doesn't rename a chat
+/// you named (`Err`); a name of yours can't be blank.
+pub fn rename(
+    root: &Path,
+    agent: &str,
+    chat: &str,
+    title: &str,
+    by: Namer,
+) -> Result<ChatIndex, String> {
     let _g = lock();
     let mut ix = index_locked(root, agent)?;
     let Some(meta) = ix.chats.iter_mut().find(|c| c.id == chat) else {
         return Err("That chat no longer exists.".into());
     };
+    match by {
+        Namer::Chummy if meta.named => return Err("You named that chat.".into()),
+        Namer::You if title.trim().is_empty() => return Err("Give the chat a name.".into()),
+        Namer::You => meta.named = true,
+        Namer::Chummy => {}
+    }
     meta.title = title_from(title);
     save_index(root, agent, ix)
 }
@@ -691,7 +719,7 @@ impl crate::ChatStore for MemoryChats {
                     let extra = msgs.len() - max;
                     msgs.drain(..extra);
                 }
-                if meta.title == NEW_CHAT && message.role == "user" {
+                if meta.title == NEW_CHAT && !meta.named && message.role == "user" {
                     meta.title = title_from(&message.text);
                 }
                 meta.updated_at = now();
@@ -780,6 +808,39 @@ mod tests {
         set_active(&root, "a1", &ix.chats[0].id).unwrap();
         assert_eq!(index(&root, "a1").unwrap().active, ix.active);
         assert!(set_active(&root, "a1", "c-nope").is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_chat_you_name_keeps_its_name() {
+        let root = tmp();
+        let c = index(&root, "a1").unwrap().chats[0].id.clone();
+        // Chummy may name a chat you haven't.
+        let ix = rename(&root, "a1", &c, "Trip ideas", Namer::Chummy).unwrap();
+        assert_eq!(
+            (ix.chats[0].title.as_str(), ix.chats[0].named),
+            ("Trip ideas", false)
+        );
+        // Yours: blank isn't a name; a name stays, whatever comes later.
+        assert!(rename(&root, "a1", &c, "  ", Namer::You).is_err());
+        rename(&root, "a1", &c, "New chat", Namer::You).unwrap();
+        let ix = append(&root, "a1", &c, &msg("user", "Plan my trip")).unwrap();
+        assert_eq!(
+            (ix.chats[0].title.as_str(), ix.chats[0].named),
+            ("New chat", true)
+        );
+        assert!(rename(&root, "a1", &c, "Something else", Namer::Chummy).is_err());
+        let ix = rename(&root, "a1", &c, "  Lisbon in May\nsecond line", Namer::You).unwrap();
+        assert_eq!(ix.chats[0].title, "Lisbon in May");
+        // Kept as such.
+        assert!(index(&root, "a1").unwrap().chats[0].named);
+        // Chats saved before names were yours read as not named.
+        let old: ChatMeta = serde_json::from_str(
+            r#"{"id":"c1","title":"x","created_at":1,"updated_at":1,"messages":0}"#,
+        )
+        .unwrap();
+        assert!(!old.named);
+        assert!(!serde_json::to_string(&old).unwrap().contains("named"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

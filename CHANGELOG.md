@@ -9,6 +9,17 @@ the version (`## v0.1.5`) in the commit you tag. Keep each line short and
 about what people notice; `scripts/release-notes.mjs v0.1.5` shows what the
 release will say.
 
+## Unreleased
+
+- **Reloading the chat window** (F5) while an agent works no longer empties
+  its message: the response so far, the step it's on with what it has
+  written, whether it waits for you, and its Agent logs come back.
+- **Recent runs** in the Sessions panel open the run's chat at its
+  response, highlighted for a moment, instead of just the chat.
+- **Rename chats**: the pencil beside a chat's trash can in the chat
+  picker. A chat you name keeps that name: its first message and "Use
+  model within app" don't rename it.
+
 ## v0.1.7
 
 - **Discord channels**, in the app (Settings → Channels) and in chummyd

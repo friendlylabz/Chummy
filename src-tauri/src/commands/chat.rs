@@ -78,6 +78,26 @@ pub fn set_active_chat(
     Ok(())
 }
 
+/// Names a chat (its first message and the model won't rename it after).
+#[tauri::command]
+pub fn rename_chat(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    agent_id: String,
+    chat_id: String,
+    title: String,
+) -> CmdResult<()> {
+    let index = chats::rename(
+        &state.chats.root,
+        &agent_id,
+        &chat_id,
+        &title,
+        chats::Namer::You,
+    )?;
+    emit_index(&app, &agent_id, index);
+    Ok(())
+}
+
 /// Deletes a chat that isn't working on a message, after asking if it has
 /// any messages. Returns whether it was deleted.
 #[tauri::command]
@@ -229,6 +249,13 @@ pub fn recent_runs(state: State<'_, AppState>) -> Vec<chummy_session::RecentRun>
 #[tauri::command]
 pub fn run_pane(state: State<'_, AppState>, run_id: String) -> Vec<String> {
     state.session.pane(&run_id)
+}
+
+/// What a running run has said so far and is doing now, for a window that
+/// opened (or reloaded) while it runs. `None` when it isn't running.
+#[tauri::command]
+pub fn run_live(state: State<'_, AppState>, run_id: String) -> Option<chummy_session::RunLive> {
+    state.session.live(&run_id)
 }
 
 #[tauri::command]

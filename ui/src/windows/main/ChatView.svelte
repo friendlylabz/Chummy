@@ -105,6 +105,30 @@
     void chat.chatId;
     atBottom = true;
   });
+  // A run's response asked for from the Sessions panel: brought into view
+  // (once the chat has loaded) and highlighted for a moment. The chat stays
+  // there instead of following new messages to the bottom.
+  let highlighted = $state<string | null>(null);
+  let unhighlight: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const f = chat.focus;
+    void chat.messages.length;
+    if (!f) return;
+    // After the scroll to the bottom that a chat opening starts.
+    tick().then(() =>
+      requestAnimationFrame(() => {
+        const el = scroller?.querySelector<HTMLElement>(`[data-run="${CSS.escape(f.runId)}"]`);
+        if (!el || chat.focus !== f) return;
+        chat.focus = null;
+        atBottom = false;
+        el.scrollIntoView({ block: "start", behavior: "smooth" });
+        highlighted = f.runId;
+        clearTimeout(unhighlight);
+        unhighlight = setTimeout(() => (highlighted = null), 2200);
+      }),
+    );
+  });
+
   // While Agent logs is open, new events don't move the chat (its
   // log is newest first, at the top); only a message you send does.
   let seen = 0;
@@ -112,6 +136,8 @@
     const n = chat.messages.length;
     void run?.streaming;
     void run?.replies.length;
+    // Also when a reloaded window catches up on what the run has said.
+    void run?.parts.length;
     void waiting.length;
     const sent = n > seen && chat.messages[n - 1]?.role === "user";
     seen = n;
@@ -201,6 +227,8 @@
       <!-- svelte-ignore a11y_no_static_element_interactions (leaving cancels "Delete?") -->
       <div
         class="item"
+        class:highlighted={item.kind === "run" && item.runId === highlighted}
+        data-run={item.kind === "run" ? item.runId : undefined}
         onmouseleave={() => {
           if (confirming === item.key) confirming = null;
         }}
@@ -326,6 +354,15 @@
 </div>
 
 <style>
+  .item {
+    scroll-margin-top: var(--space-4);
+    border-radius: var(--radius-lg);
+    transition: background-color 0.6s ease;
+  }
+  .item.highlighted {
+    background: var(--accent-soft);
+    transition: background-color 0.2s ease;
+  }
   /* The message box sits inside the scroller (sticky at the bottom), so the
      scroll bar runs the full height and messages scroll under the box. */
   .scroller {
