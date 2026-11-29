@@ -53,8 +53,10 @@ unsafe* ask before each use unless you change that.
 ## Chatting
 
 - Type in the message box and press Enter. The agent's loop runs inside
-  its folder; while it works you see the current step and a **timer**
-  (minutes, seconds and tenths), and you can **Pause** or **Stop** it.
+  its folder; while it works you see the current step, with **Pause** and
+  **Stop**, and beside **Agent logs** a **timer** (minutes, seconds and
+  tenths) with its figures so far: model calls, tool calls, steps and how
+  full the context is, updated a few times a second.
 - **Pause** (next to Stop, in the message box and in the Sessions panel)
   lets the run finish the step it's on, then keeps everything it has
   done so far. Resume it whenever you like, even after quitting Chummy or

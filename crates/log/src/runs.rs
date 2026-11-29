@@ -252,11 +252,13 @@ impl Entry {
                 block: block.clone(),
                 text: text.clone(),
             },
-            // A Pane output's input is in its block step already.
+            // A Pane output's input is in its block step already, and the
+            // run's end has its final figures.
             Event::BlockState { .. }
             | Event::BlockOutput { .. }
             | Event::LlmText { .. }
-            | Event::Pane { .. } => {
+            | Event::Pane { .. }
+            | Event::Progress(_) => {
                 return None;
             }
         })
@@ -795,6 +797,18 @@ mod tests {
             started_at: now_ms(),
             ms: 3,
         }))
+    }
+
+    #[test]
+    fn progress_isnt_logged() {
+        let p = chummy_flow::Progress {
+            steps: 4,
+            llm_calls: 1,
+            tool_calls: 0,
+            context_tokens: 100,
+            context_window: 8192,
+        };
+        assert!(Entry::from_event(&Event::Progress(p)).is_none());
     }
 
     #[test]

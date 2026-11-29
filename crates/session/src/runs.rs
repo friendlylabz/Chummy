@@ -62,6 +62,8 @@ pub struct Live {
     pub waiting: bool,
     /// The latest state of every block that has done anything.
     pub blocks: std::collections::BTreeMap<String, chummy_flow::BlockState>,
+    /// The run's figures so far (steps, calls, context).
+    pub progress: chummy_flow::Progress,
 }
 
 /// About how much streamed text [`Live`] keeps.
@@ -96,6 +98,7 @@ impl Live {
                     self.streaming.drain(..cut);
                 }
             }
+            Event::Progress(p) => self.progress = *p,
             Event::Asked { .. } => self.waiting = true,
             Event::Answered { .. } => self.waiting = false,
             _ => {}
@@ -177,6 +180,15 @@ mod tests {
         assert!(l.waiting);
         l.see(&Event::Answered { block: "a".into() });
         assert!(!l.waiting);
+        let p = chummy_flow::Progress {
+            steps: 3,
+            llm_calls: 1,
+            tool_calls: 0,
+            context_tokens: 120,
+            context_window: 8192,
+        };
+        l.see(&Event::Progress(p));
+        assert_eq!(l.progress, p);
         // Another block starting: its own text from scratch.
         l.see(&state("b", BlockState::Running));
         assert_eq!((l.block.as_deref(), l.streaming.as_str()), (Some("b"), ""));

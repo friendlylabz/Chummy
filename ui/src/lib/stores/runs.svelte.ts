@@ -2,7 +2,7 @@
  * Loop runs in progress, shared by the chat window and the editor. Rust
  * streams `run:*` events; this keeps per-run block states and live text.
  */
-import { commands, events, type BlockState, type LogEntry, type RunInfo, type RunOutcome } from "$lib/ipc";
+import { commands, events, type BlockState, type LogEntry, type Progress, type RunInfo, type RunOutcome } from "$lib/ipc";
 import { entryOf } from "$lib/logs";
 
 export interface RunView {
@@ -33,6 +33,9 @@ export interface RunView {
   parts: Part[];
   /** Asked to pause: it will after its current block. */
   pausing: boolean;
+  /** Its figures so far (steps, calls, context), a few times a second;
+   *  null until the first come. */
+  progress: Progress | null;
 }
 
 /** One part of a run's response (as chat message roles). */
@@ -71,6 +74,17 @@ class RunsStore {
   /** For runs being caught up: which kinds of event came meanwhile (those
    *  are newer than what catching up brings). */
   private seenSince = new Map<string, Set<string>>();
+  /** Runs' latest figures not shown yet. */
+  private newProgress = new Map<string, Progress>();
+
+  /** Shows the runs' latest figures. */
+  private showProgress() {
+    for (const [id, p] of this.newProgress) {
+      const r = this.runs[id];
+      if (r) r.progress = p;
+    }
+    this.newProgress.clear();
+  }
 
   /**
    * Starts following runs. `live`: also catch up on runs already going
@@ -82,6 +96,7 @@ class RunsStore {
     this.started = true;
     // Runs already going when this window opened: their start is known to
     // the second; new ones are timed from the moment they're announced.
+    setInterval(() => this.newProgress.size && this.showProgress(), 250);
     const going = await commands.listRuns().catch(() => []);
     for (const info of going) this.add(info, info.started_at * 1000);
     if (live) for (const info of going) this.seenSince.set(info.run_id, new Set());
@@ -90,6 +105,13 @@ class RunsStore {
       const r = this.runs[run_id];
       if (!r) return;
       this.seenSince.get(run_id)?.add(event.type);
+      if (event.type === "progress") {
+        // Shown a few times a second (see `showProgress`), so the figures
+        // can be read while a fast loop runs.
+        const { type: _t, ...p } = event;
+        this.newProgress.set(run_id, p);
+        return;
+      }
       const entry = entryOf(event);
       if (entry) r.entries.push(entry);
       switch (event.type) {
@@ -148,6 +170,7 @@ class RunsStore {
       const r = this.runs[run_id];
       if (!r) return;
       r.outcome = outcome;
+      this.showProgress();
       r.current = null;
       // Keep finished runs briefly so views can show the result.
       setTimeout(() => delete this.runs[run_id], r.info.source === "test" ? 600_000 : 1500);
@@ -185,6 +208,7 @@ class RunsStore {
       }
       if (!seen.has("asked") && !seen.has("answered")) r.waitingForYou = now.waiting;
       if (now.pausing) r.pausing = true;
+      if (!seen.has("progress") && now.progress.steps > 0) r.progress = now.progress;
       if (now.waiting && !seen.has("answered")) {
         r.activity.push({ kind: "notice", block: now.block ?? "", text: "Waiting for your answer…" });
       }
@@ -210,6 +234,7 @@ class RunsStore {
       pane: [],
       parts: [],
       pausing: false,
+      progress: null,
     };
   }
 

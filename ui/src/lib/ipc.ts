@@ -569,6 +569,8 @@ export interface RunLive {
   blocks: Record<string, BlockState>;
   /** Asked to pause after its current block. */
   pausing: boolean;
+  /** Its figures so far. */
+  progress: Progress;
 }
 
 export interface RunInfo {
@@ -717,7 +719,19 @@ export type FlowEvent =
   | { type: "asked"; block: string; text: string }
   | { type: "answered"; block: string }
   | ({ type: "step" } & StepLog)
-  | ({ type: "model_call" } & ModelLog);
+  | ({ type: "model_call" } & ModelLog)
+  | ({ type: "progress" } & Progress);
+
+/** A run's figures so far, sent whenever one changes. */
+export interface Progress {
+  steps: number;
+  llm_calls: number;
+  tool_calls: number;
+  /** Estimated tokens in the latest model call's context, and that model's
+   *  context length (0: no model has answered yet). */
+  context_tokens: number;
+  context_window: number;
+}
 
 // ---------------------------------------------------------------- logs
 
