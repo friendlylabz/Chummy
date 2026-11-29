@@ -11,6 +11,8 @@ release will say.
 
 ## Unreleased
 
+## v0.1.9
+
 - **Tell an agent something mid-run.** Pause a chat run, click **Add a
   note**, write what it should know, then **Add and resume**; or, while it
   runs, **Note** beside Pause. In channels: `/pause`, `/interject <note>`,
@@ -20,6 +22,8 @@ release will say.
   that have the new **Interjections** block: the Chummy assistants (small,
   medium and large) have it at the start of each turn, as *Your notes*;
   saved copies of the built-in assistants are upgraded.
+
+## v0.1.8
 
 - **Secrets** in Settings → Security and Privacy: choose how API keys,
   channel tokens and Chummy's own keys are kept. **Master key in keychain**
@@ -34,9 +38,6 @@ release will say.
   it's on, a working response shows its time with its model calls, tool
   calls, steps and how full the context is so far, a few times a second,
   in the same place and form as when it's done.
-
-## v0.1.8
-
 - **Breaking:** the Chummy assistant (small, medium and large) no longer
   reads `CHUMMY.md` from the agent's folder. The agent can write that file
   itself, so it could plant instructions for every later run. Put standing
