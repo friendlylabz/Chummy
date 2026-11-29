@@ -1496,7 +1496,7 @@ impl Reviewer<'_, '_, '_> {
                     FlagLevel::Note,
                     "reads_named_file",
                     "Reads a file it names itself",
-                    "A Read file or List files block can be given a path written into the loop. That's common (for example CHUMMY.md), but check that the file is one you expect it to read.",
+                    "A Read file or List files block can be given a path written into the loop. That's common (for example a notes file), but check that the file is one you expect it to read.",
                     vec![n],
                     texts,
                 );
@@ -1518,20 +1518,6 @@ impl Reviewer<'_, '_, '_> {
                     "A Write file block can be given a path the loop names itself, and it's a kind of file that runs code or that other programs follow (a script, a git hook, editor tasks, shell settings, a shortcut). Something written there could run later, outside Chummy's sandbox, when you or another program open it.",
                     vec![n],
                     hits,
-                );
-            } else if path
-                .texts
-                .iter()
-                .any(|&i| self.text(i).text.to_lowercase().contains("chummy.md"))
-            {
-                let t: Vec<usize> = path.texts.iter().copied().collect();
-                self.flag(
-                    FlagLevel::Warning,
-                    "writes_chummy_md",
-                    "Writes CHUMMY.md",
-                    "The Chummy assistant reads CHUMMY.md for your instructions, so whatever this loop writes there steers other agents working in the same folder.",
-                    vec![n],
-                    t,
                 );
             }
             let content = a.input_of(n, "content").text();

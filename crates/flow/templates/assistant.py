@@ -41,8 +41,10 @@ What it copies from the original loop, at a basic level:
   tokens against Settings → Models: 80% of the context the server reports,
   by default), it is summarised and the work carries on from the summary
   (like auto-compaction).
-- Project instructions: a CHUMMY.md file at the top of the agent's folder is
-  read into the system message (like CLAUDE.md), with a short folder listing.
+- Start-up context: a short listing of the agent's folder goes into the
+  system message. (No project instruction file like CLAUDE.md: the agent can
+  write in its folder, so such a file would let it, or anything it reads,
+  steer later runs.)
 - Asking you: the model just asks in its answer, and the turn ends; your next
   message carries on.
 
@@ -87,7 +89,6 @@ SYSTEM = (
     "Work on this step only. Stay on the user's request: no side tasks. When the step is done, stop; the next "
     "one is decided for you.\n\n"
     "# The user's folder (top level)\n{{folder}}\n\n"
-    "# The user's instructions for this folder (CHUMMY.md)\n{{instructions}}\n\n"
     "# Conversation before this request\n{{conversation}}"
 )
 SUMMARIZE = (
@@ -185,7 +186,7 @@ CHUMMY = {
     # How much is kept: recent chat messages read, characters stored, lines
     # of the folder listing, characters of a tool result, and the newest
     # work Decide what's next sees.
-    "history": 20, "conversation_chars": 6000, "request_chars": 8000, "instructions_chars": 4000,
+    "history": 20, "conversation_chars": 6000, "request_chars": 8000,
     "folder_lines": 60, "progress_chars": 8000, "result_chars": 12000, "recent_chars": 2500,
     # Make room at this percentage of the context (None: the model's own point).
     "compact_percent": None,
@@ -196,8 +197,8 @@ CHUMMY = {
         "model works with tools, call after call, until it answers without one. It says what it's doing as it "
         "goes, plans with its own to-do list when the work has several steps, decides the one next step before "
         "each call and is told to do just that (shown in the run's pane: Sessions → the run's text button), "
-        "reads CHUMMY.md from the folder for your instructions, and summarises the conversation when it gets "
-        "long. If it stops with steps unchecked, it's sent back to finish (twice at most)."
+        "and summarises the conversation when it gets long. If it stops with steps unchecked, it's sent back "
+        "to finish (twice at most)."
     ),
     "overview": None,
 }
@@ -233,9 +234,8 @@ def get_ready_fn(t=None):
     t = t or CHUMMY
     return fn(
         "get_ready", "Get ready",
-        "Before the first model call: remembers the request and the conversation, reads CHUMMY.md (the user's "
-        "instructions for this folder) and the folder's top level, and starts an empty to-do list. Ready fires "
-        "once everything is saved.",
+        "Before the first model call: remembers the request and the conversation, lists the folder's top "
+        "level, and starts an empty to-do list. Ready fires once everything is saved.",
         [("message", "Message", "msg", "in"), ("conversation", "Conversation", "conv", "in")],
         [("ready", "Ready", "msg", "out")],
         [
@@ -244,41 +244,31 @@ def get_ready_fn(t=None):
               "{{conversation}}: the chat before this message."),
             b("req", "store", "Remember the request", 260, -200, {"key": "request", "max_chars": t["request_chars"]},
               "{{request}}"),
-            # CHUMMY.md
-            b("which", "combine", "CHUMMY.md", 260, 0, {"inputs": 1, "format": "CHUMMY.md"}),
-            b("read", "read_file", "Read CHUMMY.md", 520, 0, {}, "Only inside the agent's folder."),
-            b("no_file", "combine", "No CHUMMY.md", 780, 120, {
-                "inputs": 1, "format": "(none: this folder has no CHUMMY.md)"}),
-            b("instr", "store", "Remember the instructions", 1040, 0, {"key": "instructions", "max_chars": t["instructions_chars"]},
-              "{{instructions}}"),
             # The folder
-            b("top", "combine", "Top of the folder", 260, 300, {"inputs": 1, "format": "."}),
-            b("ls", "list_files", "List the folder", 520, 300),
-            b("lines", "join", "One per line", 780, 300, {"separator": "\n"}),
-            b("head", "regex", f"First {t['folder_lines']}", 1040, 300, {"pattern": head(t["folder_lines"])}),
-            b("head_text", "join", "As text", 1300, 300, {"separator": ""}),
-            b("not_empty", "branch", "Anything?", 1560, 300, {"pattern": HAS_TEXT}),
-            b("empty", "combine", "Empty folder", 1820, 420, {"inputs": 1, "format": "(empty)"}),
-            b("no_list", "combine", "Couldn't list", 780, 450, {
+            b("top", "combine", "Top of the folder", 260, 0, {"inputs": 1, "format": "."}),
+            b("ls", "list_files", "List the folder", 520, 0),
+            b("lines", "join", "One per line", 780, 0, {"separator": "\n"}),
+            b("head", "regex", f"First {t['folder_lines']}", 1040, 0, {"pattern": head(t["folder_lines"])}),
+            b("head_text", "join", "As text", 1300, 0, {"separator": ""}),
+            b("not_empty", "branch", "Anything?", 1560, 0, {"pattern": HAS_TEXT}),
+            b("empty", "combine", "Empty folder", 1820, 120, {"inputs": 1, "format": "(empty)"}),
+            b("no_list", "combine", "Couldn't list", 780, 150, {
                 "inputs": 1, "format": "(couldn't list it: _INPUT1_)"}),
-            b("folder", "store", "Remember the folder", 2080, 300, {"key": "folder", "max_chars": 3000},
+            b("folder", "store", "Remember the folder", 2080, 0, {"key": "folder", "max_chars": 3000},
               "{{folder}}"),
             # Starting values
-            b("no_todos", "combine", "No to-do list yet", 260, 600, {"inputs": 1, "format": "(none yet)"}),
-            b("todos", "store", "Start the to-do list", 520, 600, {"key": "todos", "max_chars": 3000}),
-            b("no_progress", "combine", "No work yet", 260, 750, {"inputs": 1, "format": "(nothing yet)"}),
-            b("progress", "store", "Start the progress", 520, 750,
+            b("no_todos", "combine", "No to-do list yet", 260, 300, {"inputs": 1, "format": "(none yet)"}),
+            b("todos", "store", "Start the to-do list", 520, 300, {"key": "todos", "max_chars": 3000}),
+            b("no_progress", "combine", "No work yet", 260, 450, {"inputs": 1, "format": "(nothing yet)"}),
+            b("progress", "store", "Start the progress", 520, 450,
               {"key": "progress", "max_chars": t["progress_chars"]}),
-            b("no_next", "combine", "Nothing decided yet" if t["decide_next"] else "Nothing failed yet", 260, 900,
+            b("no_next", "combine", "Nothing decided yet" if t["decide_next"] else "Nothing failed yet", 260, 600,
               {"inputs": 1, "format": t["step_start"]}),
-            b("next", "store", "Start the next move" if t["decide_next"] else "Start the last try", 520, 900,
+            b("next", "store", "Start the next move" if t["decide_next"] else "Start the last try", 520, 600,
               {"key": t["step_key"], "max_chars": 300}),
         ],
         [
             l("msg", "out", "req", "in"),
-            l("msg", "out", "which", "in1"), l("which", "out", "read", "path"),
-            l("read", "out", "instr", "in", "found"), l("read", "error", "no_file", "in1", "no file"),
-            l("no_file", "out", "instr", "in"),
             l("msg", "out", "top", "in1"), l("top", "out", "ls", "path"),
             l("ls", "out", "lines", "in"), l("lines", "out", "head", "in"), l("head", "out", "head_text", "in"),
             l("head_text", "out", "not_empty", "value"), l("head_text", "out", "not_empty", "test"),
@@ -289,9 +279,9 @@ def get_ready_fn(t=None):
             l("msg", "out", "no_progress", "in1"), l("no_progress", "out", "progress", "in"),
             l("msg", "out", "no_next", "in1"), l("no_next", "out", "next", "in"),
         ],
-        [note("n1", 0, 1050, "Like a coding agent's start-up context: the project's instruction file (here "
-                            "CHUMMY.md) and a look at the folder. Everything stays inside the agent's folder.",
-              420, 100)],
+        [note("n1", 0, 750, "Like a coding agent's start-up context: a look at the folder, which stays inside "
+                           "the agent's folder. No instruction file is read: the agent can write in its folder, "
+                           "so one could steer later runs.", 420, 100)],
     )
 
 
@@ -652,7 +642,7 @@ def assistant(t=None):
         b("message", "input", "Your message", 0, 0),
         b("history", "history", "Recent conversation", 0, 200, {"max_messages": t["history"]}),
         b("ready", "function", "Get ready", 300, 100, {"function": "get_ready"},
-          "Reads CHUMMY.md and the folder, starts the to-do list."),
+          "Lists the folder and starts the to-do list."),
         b("agent", "function", "Agent loop", 600, 100, {"function": "agent"},
           "The model works with tools until it's done."),
         b("reply", "final", "Final answer", 900, 0, {}, "Adds the final answer to the response and ends the run."),
@@ -679,8 +669,7 @@ def assistant(t=None):
         "notes": [
             note("n1", 0, 450, t["overview"] or
                  f"{t['name']}\n\n"
-                 "1. Get ready: your request, the conversation, CHUMMY.md (your instructions for this folder) "
-                 "and the folder's top level.\n"
+                 "1. Get ready: your request, the conversation and the folder's top level.\n"
                  "2. Agent loop: one model does the work, one step at a time: before each call, Decide what's next "
                  "picks the next step (shown in the run's pane) and Work is told to do just that. Each answer with tool calls: what it "
                  "says is shown, the tools run, the results go back. Long conversations are summarised.\n"

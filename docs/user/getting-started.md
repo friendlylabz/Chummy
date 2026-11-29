@@ -100,12 +100,6 @@ unsafe* ask before each use unless you change that.
 - In the message box, **Ctrl+Z** (Cmd+Z on a Mac) undoes typing a word at a
   time, and **Ctrl+Shift+Z** or **Ctrl+Y** redoes.
 
-## Your instructions for a folder
-
-Put a `CHUMMY.md` file at the top of an agent's folder with anything it
-should always know (what the folder is for, how you like things done). The
-Chummy assistant reads it at the start of every message.
-
 ## Where Chummy keeps things
 
 | System  | Chummy folder                                           |

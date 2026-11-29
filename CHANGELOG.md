@@ -11,6 +11,12 @@ release will say.
 
 ## Unreleased
 
+- **Breaking:** the Chummy assistant (small, medium and large) no longer
+  reads `CHUMMY.md` from the agent's folder. The agent can write that file
+  itself, so it could plant instructions for every later run. Put standing
+  instructions in the agent's loop instead. Unedited saved copies of the
+  assistant are upgraded when Chummy starts; edited copies keep reading the
+  file until you change them.
 - **Reloading the chat window** (F5) while an agent works no longer empties
   its message: the response so far, the step it's on with what it has
   written, whether it waits for you, and its Agent logs come back.

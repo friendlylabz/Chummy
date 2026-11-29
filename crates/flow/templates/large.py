@@ -49,7 +49,6 @@ SYSTEM = (
     "# Your to-do list now\n{{todos}}\n\n"
     "# If your last try failed\n{{last_try}}\n\n"
     "# The user's folder (top level)\n{{folder}}\n\n"
-    "# The user's instructions for this folder (CHUMMY.md)\n{{instructions}}\n\n"
     "# Conversation before this request\n{{conversation}}"
 )
 SUMMARIZE = (
@@ -67,7 +66,7 @@ LARGE.update({
     "decide_next": False, "work_reminder": None,
     "step_key": "last_try", "step_start": "(nothing has failed)",
     "nudges": 1,
-    "history": 60, "conversation_chars": 30000, "request_chars": 30000, "instructions_chars": 16000,
+    "history": 60, "conversation_chars": 30000, "request_chars": 30000,
     "folder_lines": 200, "progress_chars": 30000, "result_chars": 40000,
     "limits": {"max_steps": 10000, "max_llm_calls": 300, "max_tool_calls": 300},
     "description": (
@@ -79,7 +78,7 @@ LARGE.update({
     ),
     "overview": (
         "Chummy assistant (large)\n\n"
-        "1. Get ready: your request, the conversation, CHUMMY.md and the folder's top level, with room to spare.\n"
+        "1. Get ready: your request, the conversation and the folder's top level, with room to spare.\n"
         "2. Agent loop: Work plans and does the whole job itself. Each answer with tool calls: what it says is "
         "shown, the tools run, the results go back. Long conversations are summarised in full detail.\n"
         "3. Planning: for big jobs, the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n"

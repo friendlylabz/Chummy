@@ -58,6 +58,11 @@ const RETIRED: &[&str] = &[
     "b82d8bb610c9b820d5e4ff1b14602c59ef2707d41936caf54ad3a387fc2cda44",
     // The Terminal assistant as shipped in v0.1.5 (removed in v0.1.6).
     "1c60afd1570dd6e25586325dd2b6fb21ed04a97165ef060053b729caae9c529d",
+    // The Chummy assistant (small, medium, large) as shipped in v0.1.6 and
+    // v0.1.7, before it stopped reading CHUMMY.md.
+    "aebed3a2a5af5ca3cdf4525738b978dd6a5eaf66f9931d9514d5c250121ea4da",
+    "e7b7cb8fe8b0a001abb418dfdebd229d2da730f66a5ae56b58eef7dba7e4ac87",
+    "a50e29870a810c6d8c3375448a6ef3d0f96ea13877ff1afe937dd653696c616f",
 ];
 
 /// Built-in loops that were renamed or folded into another: the old name,
