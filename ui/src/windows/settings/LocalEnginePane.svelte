@@ -145,8 +145,8 @@
 <div class="section-label">Hugging Face token</div>
 <div class="card card-pad">
   <p class="muted small" style="margin-bottom: var(--space-3)">
-    Only needed for gated models such as Llama, after you accept their license on huggingface.co. Stored in your
-    system keychain.
+    Only needed for gated models such as Llama, after you accept their license on huggingface.co. Kept with your
+    other secrets (Security and Privacy → Secrets).
   </p>
   <div class="input-row">
     <input class="input mono" type="password" autocomplete="off" bind:value={token} placeholder={settings.current.hf_token_set ? "Saved. Paste a new one to replace it." : "hf_…"} />

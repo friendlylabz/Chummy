@@ -112,7 +112,8 @@ unsafe* ask before each use unless you change that.
 
 It holds `settings.json` (versioned, written atomically, with a `.bak`
 backup), `loops/` (your loops, one JSON file each), `trusted-loops.json` (the
-loops that may run without a review, signed with a key in your keychain), `chats/` (a folder per
+loops that may run without a review, signed with a key kept with your secrets), `secrets.vault`
+(your secrets, encrypted, with its `.bak`), `chats/` (a folder per
 agent with an index and one file per chat), `jobs/` (scheduled jobs, their
 state and run history), `usage.json` (tokens used per model per day, kept
 31 days), `logs/system/` (the system log, one file a day), `logs/runs/` (one
@@ -130,7 +131,9 @@ must be empty, new, or an existing Chummy folder, so Chummy never takes over
 a folder with other things in it. Settings → Security and Privacy shows which
 folder is in use.
 
-API keys and other secrets are never stored here: they go to your system
-keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on
-Linux). Set `HF_ENDPOINT` to use a Hugging Face mirror for the built-in
+API keys and other secrets are only ever here encrypted: by default in
+`secrets.vault`, opened with a master key in your system keychain (Keychain
+on macOS, Credential Manager on Windows, Secret Service on Linux). Settings
+→ Security and Privacy → Secrets can keep each in the keychain instead, or
+lock them with a password. Set `HF_ENDPOINT` to use a Hugging Face mirror for the built-in
 engine's downloads.

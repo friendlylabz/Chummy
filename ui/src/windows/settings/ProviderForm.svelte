@@ -201,7 +201,7 @@
       placeholder={start?.has_key ? "Saved. Leave blank to keep it." : needsKey ? "Paste your key" : "Only if your server needs one"}
     />
     <span class="hint">
-      Stored in your system keychain, never in Chummy's files.
+      Kept with your secrets (Security and Privacy → Secrets), never in Chummy's files unencrypted.
       {#if start?.has_key}
         <label class="inline"><input type="checkbox" bind:checked={removeKey} /> Remove the saved key</label>
       {/if}

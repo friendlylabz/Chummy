@@ -23,7 +23,7 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 use commands::{
     agent_setup, agents, asks, channels as channel_cmds, chat, chummyd, general, jobs, local, logs,
-    loops, providers, review, sandbox, tools,
+    loops, providers, review, sandbox, secrets, tools,
 };
 use state::AppState;
 
@@ -86,8 +86,8 @@ pub fn run() {
             };
             let handle = app.handle().clone();
             logs::start(&handle, &state);
+            let locked = state.secrets.locked();
             app.manage(state);
-            chummy_session::paused::load(&platform::AppPlatform::new(&handle));
             commands::tools::refresh_builtins(&handle);
             // Container and OpenShell are checked at start-up; until a check
             // passes, no tools are offered.
@@ -98,9 +98,12 @@ pub fn run() {
                     format!("No tray icon ({e}); closing the window will quit"),
                 );
             }
-            jobs::start(&handle)?;
             asks::start_forwarding(&handle);
-            channels::start(&handle);
+            // With a password, nothing that needs a secret starts (paused
+            // runs, jobs, channels) until Chummy is unlocked.
+            if !locked {
+                secrets::start_unlocked(&handle);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -157,6 +160,9 @@ pub fn run() {
             chat::run_live,
             chat::rename_chat,
             chat::recent_runs,
+            secrets::secrets_status,
+            secrets::unlock_secrets,
+            secrets::save_secrets,
             chummyd::chummyd_sources,
             chummyd::chummyd_check,
             channel_cmds::channel_probe,

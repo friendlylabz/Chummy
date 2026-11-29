@@ -69,7 +69,8 @@ fn check_ids(agent: &str, chat: &str) -> Result<(), PauseError> {
     }
 }
 
-fn key_name(agent: &str, chat: &str) -> String {
+/// The name of the secret that opens a paused run.
+pub fn key_name(agent: &str, chat: &str) -> String {
     format!("paused-run:{agent}:{chat}")
 }
 

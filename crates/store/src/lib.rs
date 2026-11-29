@@ -15,12 +15,15 @@
 //! it or contain it.
 //!
 //! Users never edit files here. Settings are versioned JSON documents written
-//! atomically with a backup ([`JsonDoc`]). API keys and tokens are not stored in
-//! the folder at all; they go to the OS keychain ([`secrets`]).
+//! atomically with a backup ([`JsonDoc`]). API keys and tokens are kept in an
+//! encrypted vault whose master key is in the OS keychain, behind a password,
+//! or each in the keychain itself ([`access`]).
 
+pub mod access;
 pub mod paused;
 pub mod sealed;
 pub mod secrets;
+pub mod vault;
 
 mod doc;
 mod layout;

@@ -484,10 +484,40 @@ the chat title, the agent's workspace path, the loop as it ran with the
 agent's block settings applied, the run's inputs, its `RunState`, when and
 why it paused; the run id, the time it had run so far, and the ids of the
 chat's "Paused" notice messages to remove on resuming). The associated data binds it to its agent and chat. Each
-pause has its own random key, kept only in the OS keychain as
-`paused-run:<agent>:<chat>`; resuming deletes the key, then the file. There's
+pause has its own random key, kept only with the secrets (the vault or the
+keychain) as `paused-run:<agent>:<chat>`; resuming deletes the key, then the file. There's
 no import or export, and a file that doesn't open is deleted. See
 [Security: paused runs](security.md#paused-runs).
+
+### The secrets vault (`secrets.vault`)
+
+Not a file anyone writes: Chummy's secrets, encrypted (see
+[Security: secrets](security.md#secrets)). Pretty-printed JSON:
+
+```json
+{
+  "header": {
+    "format": "chummy.secrets",
+    "version": 1,
+    "id": "<32 hex characters>",
+    "mode": "master_key",
+    "counter": 12,
+    "wrap_nonce": "<base64, 24 bytes>",
+    "wrapped_key": "<base64>"
+  },
+  "nonce": "<base64, 24 bytes>",
+  "data": "<base64>"
+}
+```
+
+`mode` is `master_key` or `password`; a password vault's header also has
+`"kdf": { "name": "argon2id", "m_kib": 262144, "t": 3, "p": 1, "salt": "<base64>" }`.
+`wrapped_key` is the data key, XChaCha20-Poly1305-encrypted with the master
+key (keychain item `vault:<id>`) or the password's key, with
+`chummy.secrets/1/key`, the id and the mode as associated data. `data` is
+the encrypted `{"secrets": {"<name>": "<value>"}}`, with the header's JSON as
+associated data. `counter` goes up by one at every save, and the previous
+file is kept as `secrets.vault.bak`.
 
 ### Size limits
 

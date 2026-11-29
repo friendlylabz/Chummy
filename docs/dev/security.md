@@ -60,13 +60,13 @@ A short map of the protections and where they live in the code.
 | **Web access through Chummy** | Tools have no network of their own. Requests go through `NetPolicy`: no private addresses, DNS pinned, redirects re-checked, size caps. The one exception, said in its confirmation: a tool that `needs = ["direct-network"]` (Run shell command) gets the container engine's ordinary network when its Internet switch is on, in the Container sandbox only. | `crates/tools/src/net.rs`, [The shell's network](#the-shells-network) |
 | **Risky tools ask** | Tools marked `risky` (e.g. `run_command`, `run_shell`) show "Potentially unsafe", confirm when switched on and can ask before each use. | tool headers, `commands/tools.rs`, `AskBroker` |
 | **One way to ask** | Questions, tool approvals and budget asks from chats, tests and jobs all go through one broker; answers are checked. | `crates/scheduler/src/asks.rs`, `commands/asks.rs` |
-| **Secrets in the keychain** | API keys and the log key live only in the OS keychain. URLs with credentials are refused; plain `http://` to a public host warns and asks. | `crates/store/src/secrets.rs`, `crates/llm/src/config.rs`, `commands/providers.rs` |
+| **Secrets vault** | API keys, tokens and Chummy's own keys are never on disk in the clear: in an encrypted vault opened with a master key in the OS keychain (default), a password, or each in the keychain. An older vault put back is refused. URLs with credentials are refused; plain `http://` to a public host warns and asks. | `crates/store/src/vault.rs`, `access.rs`, `crates/llm/src/config.rs`, `commands/secrets.rs` |
 | **Encrypted run logs** | Run logs are sealed line by line (XChaCha20-Poly1305); the key can be exported in a passphrase-locked file (Argon2id). | `crates/log/src/crypt.rs` |
 | **Your model, your call** | Chummy never calls a model outside a loop unless that connection's **Use model within app** is on (off by default). | `src-tauri/src/in_app.rs` |
 | **Per-window permissions** | Each window may call only the commands it needs. | `src-tauri/capabilities/*.json` |
 | **Private data folder** | The Chummy folder is made private to the user (700/600 on macOS and Linux) at every start. | `crates/store` |
 | **Strict files** | Loop, job and config files are strict (`deny_unknown_fields`), versioned and size-limited; imported jobs arrive switched off. | `crates/flow/src/format.rs`, `validate.rs`, `crates/scheduler` |
-| **Paused runs only from Chummy** | A paused chat run is sealed (XChaCha20-Poly1305) with a fresh key per pause that only the keychain holds, bound to its agent and chat, and taken (key deleted) when resumed. No file Chummy didn't seal, no older copy and no other chat's file can be resumed; files that don't open are deleted. | `crates/store/src/paused.rs`, `crates/session/src/paused.rs` |
+| **Paused runs only from Chummy** | A paused chat run is sealed (XChaCha20-Poly1305) with a fresh key per pause kept only with the secrets, bound to its agent and chat, and taken (key deleted) when resumed. No file Chummy didn't seal, no older copy and no other chat's file can be resumed; files that don't open are deleted. | `crates/store/src/paused.rs`, `crates/session/src/paused.rs` |
 | **Loop review and trusted loops** | Only loops on the trusted list run or open in the editor: built-in templates (hashed at build time), loops saved from trusted ones, and loops the user reviewed and trusted. Anything else (an import, a file copied into the folder, imported loop settings) gets a scan and the Review window first. The list carries an HMAC keyed in the keychain. | `crates/flow/src/review.rs`, `crates/flow/build.rs`, `src-tauri/src/trust.rs`, `commands/review.rs`, `ui/src/windows/review/` |
 
 When a change touches permissions, secrets or untrusted content, think
@@ -349,8 +349,9 @@ without noticing.
   triggers at 30 runs an hour per job. It never runs a job twice at once,
   and every job can have a time limit.
 - Chat replies are HTML-escaped before the light formatting is applied.
-- Secrets are only in the OS keychain. The Chummy folder is private to the
-  user (0700 on Unix).
+- Secrets are only in the OS keychain or encrypted in the vault (see
+  [Secrets](#secrets)). The Chummy folder is private to the user (0700 on
+  Unix).
 
 ## Tool switches (app, agent, block)
 
@@ -474,9 +475,9 @@ of anything important in a folder you give an agent with this tool.
 - **Run logs are encrypted by default.** Each line is sealed separately
   with XChaCha20-Poly1305 (random 192-bit nonce per line, bound to a fixed
   context string), as `enc1:<key id>:<base64>`. The 256-bit key comes from
-  the OS's secure random source on first use and lives only in the OS
-  keychain (entry `log-key`); the key id is the first 8 bytes of its
-  SHA-256. If the keychain can't be used, encrypted run logs simply aren't
+  the OS's secure random source on first use and is kept only with the
+  secrets (`log-key`, see [Secrets](#secrets)); the key id is the first 8
+  bytes of its SHA-256. If the secrets can't be used, encrypted run logs simply aren't
   written: Chummy never falls back to plain text on its own.
 - **Exporting the key** seals it with a key derived from a passphrase of at
   least 10 characters by Argon2id (64 MiB, 3 passes), again with
@@ -489,7 +490,7 @@ of anything important in a folder you give an agent with this tool.
   text) or off; the system log's level goes down to off.
 - **What it doesn't cover:** chat history and job history are still plain
   text in the Chummy folder, and anything that can use your unlocked
-  keychain as you can read the key.
+  keychain as you (or read Chummy's memory) can read the key.
 - **Formatted replies stay inert.** Model text is escaped before any
   Markdown is applied, so it can never add HTML; links become buttons that
   Rust opens only after showing the full address and asking (web and mail
@@ -813,8 +814,10 @@ must never come from anywhere but Chummy itself.
 - One file per chat in `paused/<agent>/<chat>.run` (private to the user,
   written atomically), sealed with XChaCha20-Poly1305. Nothing in it can
   be read on disk.
-- **A new random 256-bit key for every pause**, stored only in the OS
-  keychain (`paused-run:<agent>:<chat>`), never on disk. Pausing the same
+- **A new random 256-bit key for every pause**, kept only with the
+  secrets (`paused-run:<agent>:<chat>`), never next to the run. In the
+  vault, the vault's save counter (kept in the keychain) is what stops an
+  old copy of the vault bringing a deleted key back; see [Secrets](#secrets). Pausing the same
   chat again replaces the key, so earlier copies of its file stop opening.
 - The agent and chat ids are the seal's associated data, and repeated
   inside: a file renamed to another chat, or another chat's file with its
@@ -852,6 +855,54 @@ otherwise, so no tool call is ever repeated by resuming.
 **Model errors that pause** (`crates/runner::unreachable`): connection
 failures, a stream that broke off, and HTTP 408, 429, 502, 503 and 504.
 A rejected key, a bad request or an unreadable answer still ends the run.
+
+## Secrets
+
+`crates/store/src/vault.rs` (the file) and `access.rs` (the three ways and
+moving between them); `src-tauri/src/commands/secrets.rs`.
+
+Everything Chummy keeps secret goes through one `SecretStore`: provider API
+keys (`provider:<id>`), channel fields and seal keys (`channel:<id>:<field>`,
+`channel:<id>:key`), the Hugging Face token, the run log key (`log-key`), the
+trusted-loops key (`loop-trust-key`) and one key per paused run. Security and
+Privacy → Secrets chooses where they live:
+
+- **Master key in keychain** (default for a new folder): `secrets.vault`,
+  XChaCha20-Poly1305 of the secrets' JSON under a random data key, with the
+  whole header (format, version, id, mode, save counter, wrapped key) as
+  associated data. The data key is wrapped with a 32-byte master key, the
+  only keychain item (`vault:<vault id>`, so two Chummy folders never share
+  one). That item also holds the **save counter** and the **SHA-256 of the
+  backup**: a vault older than the counter is refused, and only the exact
+  `secrets.vault.bak` the keychain names (one save behind) is accepted when
+  the vault is damaged or replaced. Restoring that backup can bring back
+  one save's worth of state (say, a paused run's key deleted in the last
+  save); that's the price of having a backup at all.
+- **All keys in keychain**: each secret is a keychain item, as before. A
+  folder from before the setting stays here until another way is saved
+  (the setting's default for an existing `settings.json`).
+- **None (Password)**: the data key is wrapped with Argon2id(password,
+  salt) at 256 MiB, 3 passes, 1 lane (the settings are in the header; a
+  release build refuses a header asking for less). Nothing is in the
+  keychain. Chummy starts **locked**: `SecretStore` calls fail with
+  `Locked`, the trusted-loops list counts as unverified, and paused runs,
+  scheduled jobs and channels don't start; every window but the main one
+  (which shows the unlock screen) stays shut. Once unlocked the secrets
+  stay in memory (zeroized when dropped) until Chummy quits. There's no
+  counter outside the folder, so an old copy of the vault can't be told
+  from the current one, and there's no recovery if the password is lost.
+
+The vault's header, not `settings.json`, decides how it's opened, so
+editing the settings can't skip the password. **Save** (`Secrets::switch`)
+gathers the secrets (from the vault, or from the keychain by the names
+`AppState::secret_names` works out from the settings and paused runs, since
+the keychain can't list them), writes the new store (a new vault is written
+next to the old one, read back, then renamed over it), switches to it, and
+only then empties the old one (keychain items deleted, or the old master
+key removed). A failure before the switch changes nothing. Every new vault
+has a new id and data key and drops the old backup, so after a password
+change the old password opens nothing. An unreadable vault is moved aside
+(`secrets.vault.old`) when a new one is saved.
 
 ## Known risks and what to do next
 

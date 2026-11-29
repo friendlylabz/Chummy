@@ -40,7 +40,8 @@ other.
 
 Your model connections. For each one:
 
-- Server address, API key (stored in the system keychain) and model name.
+- Server address, API key (kept with your secrets, see Security and
+  Privacy → Secrets) and model name.
 - **Generation settings**, all in one group under the model name:
   **temperature**, **longest answer** (always sent; used by every model
   block that doesn't set its own), **reasoning effort** (none to high, for
@@ -114,8 +115,8 @@ and makes an encrypted room with each person and agent. Before anyone can talk t
 agent, they verify the bot from their Matrix app: the emoji show in the
 channel's card, and you choose **They match** if they're the same.
 
-The password is kept in your system keychain, and the bot's session is
-sealed in the Chummy folder with a key from the keychain, so channels
+The password is kept with your secrets, and the bot's session is
+sealed in the Chummy folder with a key kept with them, so channels
 connect again whenever Chummy starts. The list shows whether each one is
 connected; switch one off to disconnect it without losing its settings, or
 delete it (the rooms stay, but nobody can reach the agent through them).
@@ -151,7 +152,7 @@ private.
    **Refuse**. Messages from anyone else get no answer at all.
 
 The people let in are listed in the card, each with **Remove**. The token
-is kept in your system keychain and the people let in are sealed in the
+is kept with your secrets and the people let in are sealed in the
 Chummy folder, so the channel connects again whenever Chummy starts. A
 different bot token starts with nobody let in.
 
@@ -190,7 +191,7 @@ ignored.
    at all.
 
 The people let in are listed in the card, each with **Remove**. The token
-is kept in your system keychain and the people let in are sealed in the
+is kept with your secrets and the people let in are sealed in the
 Chummy folder, so the channel connects again whenever Chummy starts, and
 fetches what people said while it was off. A different bot token starts
 with nobody let in.
@@ -221,12 +222,37 @@ typing `/` lists the bot's commands (`/new`, `/status`, `/stop`…), and
   stay between calls, and `/tmp` lasts as long as the container. Anything a
   call starts still stops when the call ends. See
   [Security and threat model → Sandboxes](../dev/security.md#sandboxes-where-tools-run).
+- **Secrets**: how API keys, channel tokens, the run log key and the keys
+  of paused runs and trusted loops are kept. **Keychain Access** is one of:
+  - **Master key in keychain** (the default for a new Chummy folder): one
+    encrypted file in the Chummy folder, `secrets.vault`, opened with a
+    master key that's the only thing in your system keychain. Chummy reads
+    it once when it starts. Each save keeps the previous file as
+    `secrets.vault.bak`, and the keychain records which copy is current, so
+    an older copy put back in its place is refused (the backup, one save
+    behind, is used only if the current file is damaged or replaced).
+  - **All keys in keychain**: each secret is its own keychain item, as
+    Chummy did before. A Chummy folder from before this setting keeps it
+    until you choose another.
+  - **None (Password)**: the same encrypted file, locked with a key made
+    from your password (Argon2id, 256 MiB, 3 passes); nothing goes in the
+    keychain. Chummy asks for the password every time it starts and nothing
+    runs (chats, scheduled jobs, channels) until it's unlocked. The password
+    must be strong (at least 12 characters and hard to guess). **A forgotten
+    password can't be recovered**: you'd have to enter every key and token
+    again.
+
+  Choosing one shows what it means; **Save** moves every secret to the new
+  place, reads them all back, starts using it and only then removes them
+  from the old one. If anything fails, nothing changes. In password mode,
+  Save with a new password changes it (the old password then opens
+  nothing, the backup included).
 - The Chummy folder in use, and how it's protected.
 
 ## Logs
 
 - **Run logs**: everything, shortened, steps only, or off. Kept 30 days.
-- **Encrypt run logs** (on by default) with a key in your keychain. Export
+- **Encrypt run logs** (on by default) with a key kept with your secrets. Export
   the key to a passphrase-locked file to read the logs on another computer.
 - **System log** level, down to off. It records what Chummy did, never
   message text, files or keys.

@@ -12,13 +12,14 @@
 //!   version of Chummy started (they were made or imported before loops
 //!   were reviewed).
 //!
-//! The file carries an HMAC-SHA256 keyed by a secret in the OS keychain
-//! (`loop-trust-key`), so a program that edits the file can't add a loop
+//! The file carries an HMAC-SHA256 keyed by a secret kept with the others
+//! (`loop-trust-key`, in the vault or the keychain), so a program that edits the file can't add a loop
 //! to it without that secret: a list that doesn't match its HMAC is
 //! emptied (built-ins stay trusted) and every other loop needs a review
 //! again. Without a keychain (some Linux setups) the list is kept without
-//! an HMAC, and a list that was signed but can't be checked right now is
-//! ignored until the keychain is back (and not overwritten).
+//! an HMAC, and a list that was signed but can't be checked right now (no
+//! keychain, or Chummy is still locked) is ignored until it can be (and not
+//! overwritten).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -122,7 +123,7 @@ fn key(secrets: &dyn SecretStore) -> (Option<Vec<u8>>, bool) {
         log(
             Level::Info,
             "security",
-            "Made a key for the list of trusted loops and saved it in the keychain",
+            "Made a key for the list of trusted loops and saved it with the secrets",
             &[],
         );
         Some(k)
@@ -205,7 +206,7 @@ impl TrustStore {
                         log(
                             Level::Warn,
                             "security",
-                            "The keychain can't be read, so the list of trusted loops can't be checked; only built-in loops are trusted until it can",
+                            "Secrets can't be read yet, so the list of trusted loops can't be checked; only built-in loops are trusted until they can",
                             &[],
                         );
                     }

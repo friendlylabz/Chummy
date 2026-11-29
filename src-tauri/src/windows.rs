@@ -74,6 +74,15 @@ pub const GOTO: &str = "window:goto";
 /// to show (e.g. `agents` in Settings, a loop id in the editor); new windows
 /// get it as the URL fragment.
 pub fn open(app: &AppHandle, window: AppWindow, section: Option<&str>) -> tauri::Result<()> {
+    // While Chummy waits for its password, only the main window (where
+    // it's unlocked) opens.
+    if app
+        .try_state::<crate::state::AppState>()
+        .is_some_and(|s| s.secrets.locked())
+    {
+        show_main(app);
+        return Ok(());
+    }
     let section = section.filter(|s| {
         s.chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ':')

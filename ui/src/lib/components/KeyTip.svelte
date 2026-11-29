@@ -37,11 +37,11 @@
       Chummy logs every step a run takes, so you can see what an agent did. Those logs can contain your messages,
       the agent's answers, text from your files, and any secret that passed through a run, such as an API key.
       <br /><br />
-      They're sealed with a key made on this computer and kept in your system keychain, never in Chummy's folder.
+      They're sealed with a key made on this computer and kept with your other secrets: in your system keychain, or encrypted in Chummy's folder (Security and Privacy → Secrets).
       <ul>
-        <li>Lose the key (a new computer, a reset keychain) and the logs can't be read by anyone, including you.</li>
+        <li>Lose the key (a new computer, a reset keychain, a forgotten password) and the logs can't be read by anyone, including you.</li>
         <li>Export the key (Settings → Logs, or the main menu) to back it up or read logs elsewhere. Anyone with the file and its passphrase can read them.</li>
-        <li>Anything that can use your unlocked keychain as you can read them too.</li>
+        <li>Anything that can use your unlocked keychain as you, or read Chummy's memory while it's unlocked, can read them too.</li>
         <li>You can write logs unencrypted, shorten them, or turn them off in Settings → Logs.</li>
       </ul>
     </span>

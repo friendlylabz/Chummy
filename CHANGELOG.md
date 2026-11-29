@@ -11,6 +11,15 @@ release will say.
 
 ## Unreleased
 
+- **Secrets** in Settings → Security and Privacy: choose how API keys,
+  channel tokens and Chummy's own keys are kept. **Master key in keychain**
+  keeps them in one encrypted file opened with a single keychain item, so
+  your keychain asks at most once; **All keys in keychain** is how Chummy
+  kept them until now; **None (Password)** locks them with a password
+  Chummy asks for at every start, and nothing runs until it's unlocked.
+  Save moves every secret over, checks them, then removes them from the
+  old place. New Chummy folders start with Master key in keychain; existing
+  ones keep All keys in keychain until you choose another.
 - **Live figures while a run works**: beside Agent logs, under the step
   it's on, a working response shows its time with its model calls, tool
   calls, steps and how full the context is so far, a few times a second,

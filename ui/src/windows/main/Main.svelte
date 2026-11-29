@@ -6,6 +6,7 @@
   import { runs } from "$lib/stores/runs.svelte";
   import { paused } from "$lib/stores/paused.svelte";
   import { asks } from "$lib/stores/asks.svelte";
+  import { secrets } from "$lib/stores/secrets.svelte";
   import { commands, events, type Activity, type CloseAction } from "$lib/ipc";
   import Button from "$lib/components/Button.svelte";
   import Modal from "$lib/components/Modal.svelte";
@@ -16,6 +17,7 @@
   import AgentPicker from "./AgentPicker.svelte";
   import ChatPicker from "./ChatPicker.svelte";
   import SessionsPanel from "./SessionsPanel.svelte";
+  import Unlock from "./Unlock.svelte";
 
   let menuOpen = $state(false);
   let sessionsOpen = $state(true);
@@ -37,6 +39,7 @@
   const agent = $derived(settings.current.agents.find((a) => a.id === settings.current.active_agent) ?? null);
 
   onMount(() => {
+    secrets.init();
     setup.init();
     chat.init();
     runs.init({ live: true });
@@ -53,6 +56,12 @@
   });
 </script>
 
+{#if secrets.status?.locked}
+  <div class="locked">
+    <!-- Everything else starts again once the paused runs and jobs are loaded. -->
+    <Unlock onunlocked={() => location.reload()} />
+  </div>
+{:else}
 <div class="shell">
   <div class="center">
     <header class="topbar">
@@ -84,6 +93,7 @@
   <SessionsPanel bind:open={sessionsOpen} />
   <MainMenu bind:open={menuOpen} />
 </div>
+{/if}
 
 {#if closing}
   <Modal title={closing.reason === "quit" ? "Quit Chummy?" : "Close Chummy?"} onclose={() => (closing = null)}>
@@ -114,6 +124,12 @@
 {/if}
 
 <style>
+  .locked {
+    display: flex;
+    height: 100%;
+    padding: var(--space-5);
+    overflow-y: auto;
+  }
   .shell {
     display: flex;
     height: 100%;

@@ -53,3 +53,6 @@ pub const CLOSE_REQUESTED: &str = "app:close-requested";
 /// Payload: `BTreeMap<channel id, channels::Live>` (channels' connection
 /// state and verifications waiting).
 pub const CHANNELS_CHANGED: &str = "channels:changed";
+/// Payload: `chummy_store::access::Status` (how secrets are kept, whether
+/// Chummy is locked).
+pub const SECRETS_CHANGED: &str = "secrets:changed";
