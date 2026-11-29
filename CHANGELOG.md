@@ -9,6 +9,13 @@ the version (`## v0.1.5`) in the commit you tag. Keep each line short and
 about what people notice; `scripts/release-notes.mjs v0.1.5` shows what the
 release will say.
 
+## Unreleased
+
+- **Live figures while a run works**: beside Agent logs, under the step
+  it's on, a working response shows its time with its model calls, tool
+  calls, steps and how full the context is so far, a few times a second,
+  in the same place and form as when it's done.
+
 ## v0.1.8
 
 - **Breaking:** the Chummy assistant (small, medium and large) no longer
