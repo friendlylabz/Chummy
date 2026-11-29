@@ -487,6 +487,22 @@ pub enum Event {
     Step(Box<StepLog>),
     /// A model was called: what was sent and what came back.
     ModelCall(Box<ModelLog>),
+    /// The run's figures so far, sent when one changes (a block starts, a
+    /// model is called or answers, a tool is called). Not logged: the run's
+    /// end has the final ones.
+    Progress(Progress),
+}
+
+/// A run's figures so far (see [`Event::Progress`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    pub steps: u32,
+    pub llm_calls: u32,
+    pub tool_calls: u32,
+    /// Estimated tokens in the latest model call's context, and that
+    /// model's context length (0: no model answered yet).
+    pub context_tokens: u64,
+    pub context_window: u32,
 }
 
 /// Longest line a Pane output block shows.
@@ -1173,6 +1189,7 @@ impl<'a, H: Host> Runner<'a, H> {
                     label: label.clone(),
                     state: BlockState::Running,
                 });
+                on_event(self.progress());
                 let mut step = self.step_log(frame, &id, &path, &label, &args);
                 // Kept for a Failed (exchange) output, if one is linked.
                 let fx_key = (id.clone(), FAILED_EXCHANGE.to_string());
@@ -1399,6 +1416,17 @@ impl<'a, H: Host> Runner<'a, H> {
         })
     }
 
+    /// The run's figures now, as an event.
+    fn progress(&self) -> Event {
+        Event::Progress(Progress {
+            steps: self.steps,
+            llm_calls: self.llm_calls,
+            tool_calls: self.tool_calls,
+            context_tokens: self.usage.context_tokens,
+            context_window: self.usage.context_window,
+        })
+    }
+
     /// The start of a step's log: which block, and what went in.
     fn step_log(
         &self,
@@ -1549,6 +1577,7 @@ impl<'a, H: Host> Runner<'a, H> {
                         .into());
                     }
                     self.tool_calls += 1;
+                    on_event(self.progress());
                     on_event(Event::ToolCall {
                         block: path.clone(),
                         tool: call.name.clone(),
@@ -2325,6 +2354,7 @@ impl<'a, H: Host> Runner<'a, H> {
                 .into());
             }
             self.llm_calls += 1;
+            on_event(self.progress());
             let call = LlmCall {
                 block: path.to_string(),
                 messages: messages.clone(),
@@ -2389,6 +2419,7 @@ impl<'a, H: Host> Runner<'a, H> {
             self.usage.context_tokens = crate::exchange::estimate_messages(&messages) + answered;
             self.usage.context_window = self.host.context(model.as_deref()).window;
             self.usage.model = model.clone();
+            on_event(self.progress());
             on_event(Event::ModelCall(Box::new(ModelLog {
                 block: path.to_string(),
                 attempt: attempt + 1,
@@ -3480,6 +3511,54 @@ mod tests {
         assert!(
             ev.iter()
                 .any(|e| matches!(e, Event::ToolResult { tool, .. } if tool == "echo"))
+        );
+    }
+
+    #[tokio::test]
+    async fn progress_follows_the_run_and_ends_at_its_figures() {
+        let host = Fake::script(vec![
+            calls("echo", json!({ "text": "hi" })),
+            text("All done"),
+        ]);
+        let (o, ev) = go(&tool_loop(), &host, "say hi").await;
+        assert_eq!(o.status, RunStatus::Completed, "{o:?}");
+        let p: Vec<Progress> = ev
+            .iter()
+            .filter_map(|e| match e {
+                Event::Progress(p) => Some(*p),
+                _ => None,
+            })
+            .collect();
+        // Never going back, and ending at the run's own figures.
+        for w in p.windows(2) {
+            assert!(
+                w[1].steps >= w[0].steps
+                    && w[1].llm_calls >= w[0].llm_calls
+                    && w[1].tool_calls >= w[0].tool_calls,
+                "{w:?}"
+            );
+        }
+        let last = p.last().unwrap();
+        assert_eq!(
+            (last.steps, last.llm_calls, last.tool_calls),
+            (o.steps, o.llm_calls, o.tool_calls)
+        );
+        assert_eq!(last.context_tokens, o.usage.context_tokens);
+        assert!(last.context_window > 0 && last.context_tokens > 0);
+        // A model call counts as soon as it starts: before its answer.
+        let first_call = ev
+            .iter()
+            .position(|e| matches!(e, Event::Progress(p) if p.llm_calls == 1))
+            .unwrap();
+        let first_answer = ev
+            .iter()
+            .position(|e| matches!(e, Event::ModelCall(_)))
+            .unwrap();
+        assert!(first_call < first_answer);
+        // As the window gets it.
+        assert_eq!(
+            serde_json::to_value(Event::Progress(*last)).unwrap()["type"],
+            "progress"
         );
     }
 

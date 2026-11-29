@@ -20,6 +20,10 @@ release will say.
   Save moves every secret over, checks them, then removes them from the
   old place. New Chummy folders start with Master key in keychain; existing
   ones keep All keys in keychain until you choose another.
+- **Live figures while a run works**: beside Agent logs, under the step
+  it's on, a working response shows its time with its model calls, tool
+  calls, steps and how full the context is so far, a few times a second,
+  in the same place and form as when it's done.
 
 ## v0.1.8
 

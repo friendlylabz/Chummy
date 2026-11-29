@@ -62,14 +62,24 @@
     run ? waiting.find((p) => p.origin.run_id === run.info.run_id && p.ask.kind === "question") : undefined,
   );
 
-  function counts(r: NonNullable<ChatMessage["run"]>): string {
+  /** A run's figures, as the line under its response shows them. While it
+   *  runs, `r` has what's known so far (no tokens used or daily usage yet). */
+  function counts(
+    r: Pick<NonNullable<ChatMessage["run"]>, "llm_calls" | "tool_calls" | "steps"> &
+      Partial<NonNullable<ChatMessage["run"]>>,
+  ): string {
     const n = (x: number, one: string) => `${x.toLocaleString("en-US")} ${one}${x === 1 ? "" : "s"}`;
     const pct = (a: number, b: number) => {
       const v = (a / b) * 100;
       return `${v > 0 && v < 1 ? "<1" : Math.round(v)}%`;
     };
     // How long it took comes first (replies saved before it was recorded have none).
-    const parts = [r.ms ? stopwatch(r.ms) : "", n(r.llm_calls, "model call"), r.tool_calls ? n(r.tool_calls, "tool call") : "", n(r.steps, "step")];
+    const parts = [
+      r.ms ? stopwatch(r.ms) : "",
+      n(r.llm_calls, "model call"),
+      r.tool_calls ? n(r.tool_calls, "tool call") : "",
+      n(r.steps, "step"),
+    ];
     // Token figures (estimates), for replies recorded since they were added.
     if (r.tokens) parts.push(`${n(r.tokens, "token")} used`);
     if (r.context_window) parts.push(`context ${pct(r.context_tokens ?? 0, r.context_window)}`);
@@ -86,7 +96,13 @@
     const t = setInterval(() => (nowMs = Date.now()), 100);
     return () => clearInterval(t);
   });
-  const elapsed = $derived(run ? stopwatch(nowMs - run.startedMs) : "");
+  /** The live run's line beside Agent logs: its time, and its figures so far
+   *  in the same form as when it's done. */
+  const liveSummary = $derived.by(() => {
+    if (!run) return "";
+    const ms = Math.max(1, nowMs - run.startedMs);
+    return run.progress ? counts({ ...run.progress, ms }) : stopwatch(ms);
+  });
 
   // Keep the newest message in view, but only while you're at the bottom:
   // scrolled up (say, reading Agent logs), the chat stays put.
@@ -288,7 +304,6 @@
                   ? `${r.currentLabel}…`
                   : "Working…"}</span
             >
-            <span class="timer" title="Time since this run started">{elapsed}</span>
             {#if r.info.pausable}
               <Button
                 variant="ghost"
@@ -300,7 +315,7 @@
             <Button variant="ghost" icon="stop" onclick={() => commands.stopRun(r.info.run_id)}>Stop</Button>
           </div>
           {#if r.streaming && !r.waitingForYou}<div class="stream">{r.streaming.slice(-600)}</div>{/if}
-          <MessageSteps runId={r.info.run_id} live={r.entries} />
+          <MessageSteps runId={r.info.run_id} live={r.entries} summary={liveSummary} />
     {/snippet}
 
     {#if run && !continuing}
@@ -601,16 +616,11 @@
     font-size: var(--text-sm);
   }
   .activity .step {
+    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .activity .timer {
-    flex: 1;
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
   }
   .pulse {
     width: 8px;

@@ -40,9 +40,9 @@ pub use blocks::{
 pub use config::{CONFIG_FORMAT, LoopConfig, Overrides, find_block};
 pub use engine::{
     Answer, Ask, AskKind, BlockState, Budget, ChatTurn, ContextLimits, DEFAULT_CONTEXT_WINDOW,
-    Event, Host, LlmAnswer, LlmCall, LlmFailure, MalformedCall, RUN_STATE_VERSION, RunInputs,
-    RunLimits, RunOutcome, RunState, RunStatus, ToolOutput, TurnUsage, Value, run, run_with,
-    sentence,
+    Event, Host, LlmAnswer, LlmCall, LlmFailure, MalformedCall, Progress, RUN_STATE_VERSION,
+    RunInputs, RunLimits, RunOutcome, RunState, RunStatus, ToolOutput, TurnUsage, Value, run,
+    run_with, sentence,
 };
 pub use exchange::{
     ExMessage, Exchange, Role, ToolCall, ToolInfo, check_arguments, estimate_messages,

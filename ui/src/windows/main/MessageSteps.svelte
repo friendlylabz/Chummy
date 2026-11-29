@@ -114,6 +114,8 @@
   .sum {
     color: var(--text-faint);
     font-size: var(--text-xs);
+    /* Steady while a run's figures change. */
+    font-variant-numeric: tabular-nums;
   }
   .panel {
     min-width: 0;
