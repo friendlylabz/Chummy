@@ -50,8 +50,8 @@ until you say so.
   explains itself. Test runs light up each block as it works. Loops are
   plain, versioned JSON you can export and share.
 - **Ready-made loops you can take apart.** The **Chummy assistant** is a
-  full agent loop like a coding agent's: its own to-do list, `CHUMMY.md`
-  instructions, context compaction, a decided next step before every call,
+  full agent loop like a coding agent's: its own to-do list, context
+  compaction, a decided next step before every call,
   and failures reported and retried. It comes in three sizes: **small**
   (more steering, a check of each answer, asking when unsure, a light
   context), **medium** (the default) and **large** (no steering: it plans

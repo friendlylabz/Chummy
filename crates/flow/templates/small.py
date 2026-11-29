@@ -42,7 +42,6 @@ SYSTEM = (
     "# Your to-do list now\n{{todos}}\n\n"
     "# Your current step\n{{next}}\n\n"
     "# The user's folder (top level)\n{{folder}}\n\n"
-    "# The user's instructions for this folder (CHUMMY.md)\n{{instructions}}\n\n"
     "# Conversation before this request\n{{conversation}}"
 )
 SUMMARIZE = (
@@ -90,7 +89,7 @@ SMALL.update({
     "name": "Chummy assistant (small)",
     "system": SYSTEM, "summarize": SUMMARIZE, "next": NEXT, "work_reminder": WORK_REMINDER,
     "self_check": SELF_CHECK, "check_nudge": CHECK_NUDGE,
-    "history": 6, "conversation_chars": 2000, "request_chars": 4000, "instructions_chars": 2000,
+    "history": 6, "conversation_chars": 2000, "request_chars": 4000,
     "folder_lines": 30, "progress_chars": 3000, "result_chars": 4000, "recent_chars": 1500,
     "compact_percent": 60,
     # Decide what's next before every Work call, and a check before each final answer.
@@ -104,7 +103,7 @@ SMALL.update({
     ),
     "overview": (
         "Chummy assistant (small)\n\n"
-        "1. Get ready: your request, a little of the conversation, CHUMMY.md and the folder's top level.\n"
+        "1. Get ready: your request, a little of the conversation and the folder's top level.\n"
         "2. Agent loop: one step at a time. Before each call, Decide what's next picks the step (check the last "
         "change, ask you, or the next to-do) and Work is told to do just that.\n"
         "3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n"

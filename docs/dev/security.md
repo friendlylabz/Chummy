@@ -733,7 +733,7 @@ the loop without running it:
   suspicious wording ("ignore previous instructions", "don't tell the user",
   "secretly", keys and passwords, "send it to …"), a ready-made tool call in
   its text, a model connection the loop chose, messages forged as the model's
-  or a tool's, writing its own text into the folder, writing CHUMMY.md, a block
+  or a tool's, writing its own text into the folder, a block
   that acts named like another type, blocks it couldn't read, too large to
   check. Notes: paths it names itself, forced tool calls, high limits.
   Deliberately *not* flagged, because ordinary loops do them: prompts in
@@ -779,6 +779,13 @@ the loop without running it:
   than the model reading those results directly, and tool permissions and
   approvals still apply. The Reminder is marked as the agent's own
   planning, not the user's words.
+- The Chummy assistant reads **no instruction file** from the agent's folder
+  (it used to read `CHUMMY.md` into every system message, until after
+  v0.1.7). The agent can write in its folder, and so can anything that
+  steers it, so such a file would let one run, or a prompt injection in it,
+  plant standing instructions for every later run, in the most trusted part
+  of the prompt. It only lists the folder's top level, as data. A loop can
+  still read a file on purpose (a Read file block), and the review notes it.
 
 ## Generation settings and per-agent model settings
 

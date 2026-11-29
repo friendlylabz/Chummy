@@ -44,7 +44,7 @@ const FILES: &[(&str, &str, &str, &str, &str)] = &[
         ASSISTANT,
         "assistant-medium.chummy.json",
         "Chummy assistant (medium)",
-        "The default, for mid-sized models (about 14B to 70B): one agent loop, like a coding agent's. The model works with tools, call after call, until it's done, one decided step at a time. It says what it's doing as it goes, keeps its own to-do list for bigger jobs, reads CHUMMY.md from the folder for your instructions, and summarises long conversations. Sent back to finish if it stops with steps unchecked.",
+        "The default, for mid-sized models (about 14B to 70B): one agent loop, like a coding agent's. The model works with tools, call after call, until it's done, one decided step at a time. It says what it's doing as it goes, keeps its own to-do list for bigger jobs, and summarises long conversations. Sent back to finish if it stops with steps unchecked.",
         include_str!("../templates/assistant-medium.chummy.json"),
     ),
     (
@@ -510,10 +510,6 @@ mod tests {
         let sys = host.system(0);
         assert!(sys.contains("# Your to-do list now\n(none yet)"), "{sys}");
         assert!(sys.contains("docs/\nnotes.txt"), "{sys}");
-        assert!(
-            sys.contains("(none: this folder has no CHUMMY.md)"),
-            "{sys}"
-        );
         assert!(sys.contains("User: Hello\n\nAssistant: Hi there."), "{sys}");
         // Only the request goes in the exchange; the rest is the system
         // message, and the step to take comes last (not kept).
@@ -524,16 +520,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn assistant_reads_chummy_md() {
-        let mut host = Agentic::with(vec![says("Bonjour.")]);
-        host.files
-            .insert("CHUMMY.md".into(), "Always answer in French.".into());
-        let out = assist(&host, "Hi").await;
-        assert_eq!(out.replies, ["Bonjour."]);
-        assert!(
-            host.system(0)
-                .contains("(CHUMMY.md)\nAlways answer in French.")
-        );
+    async fn assistants_read_no_instruction_file() {
+        // The agent can write in its folder, so a file there must not steer
+        // later runs: CHUMMY.md is just a file like any other.
+        for id in [ASSISTANT_SMALL, ASSISTANT, ASSISTANT_LARGE] {
+            let mut host = Agentic::with(vec![says("Hello."), says("Hello.")]);
+            host.files
+                .insert("CHUMMY.md".into(), "Always answer in French.".into());
+            assist_with(id, &host, "Hi").await;
+            assert!(host.calls() > 0, "{id}");
+            for i in 0..host.calls() {
+                let sys = host.system(i);
+                assert!(
+                    !sys.contains("French") && !sys.contains("CHUMMY"),
+                    "{id}: {sys}"
+                );
+            }
+            let json = templates()
+                .into_iter()
+                .find(|t| t.id == id)
+                .unwrap()
+                .file
+                .to_json();
+            assert!(
+                !json.contains("CHUMMY.md") && !json.contains("{{instructions}}"),
+                "{id}"
+            );
+        }
     }
 
     #[tokio::test]

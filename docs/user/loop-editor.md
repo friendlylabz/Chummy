@@ -101,7 +101,7 @@ try the next size up or down if the model wanders off or is held back.
 
 For mid-sized models (about 14B to 70B). One model works with tools, call after call, until it
 answers without one, like a coding agent. It says what it's doing, keeps
-its own to-do list for bigger jobs, reads `CHUMMY.md` from the folder,
+its own to-do list for bigger jobs,
 summarises the conversation when the context gets full, and is sent back
 (twice at most) if it stops with steps unchecked. It works **one step at a
 time**: before each step, *Decide what's next* picks the next step (the

@@ -42,7 +42,7 @@
       "params": {
         "function": "get_ready"
       },
-      "comment": "Reads CHUMMY.md and the folder, starts the to-do list."
+      "comment": "Lists the folder and starts the to-do list."
     },
     {
       "id": "agent",
@@ -334,7 +334,7 @@
     {
       "id": "get_ready",
       "name": "Get ready",
-      "description": "Before the first model call: remembers the request and the conversation, reads CHUMMY.md (the user's instructions for this folder) and the folder's top level, and starts an empty to-do list. Ready fires once everything is saved.",
+      "description": "Before the first model call: remembers the request and the conversation, lists the folder's top level, and starts an empty to-do list. Ready fires once everything is saved.",
       "inputs": [
         {
           "name": "message",
@@ -403,63 +403,12 @@
           "comment": "{{request}}"
         },
         {
-          "id": "which",
-          "type": "combine",
-          "label": "CHUMMY.md",
-          "position": {
-            "x": 260.0,
-            "y": 0.0
-          },
-          "params": {
-            "format": "CHUMMY.md",
-            "inputs": 1
-          }
-        },
-        {
-          "id": "read",
-          "type": "read_file",
-          "label": "Read CHUMMY.md",
-          "position": {
-            "x": 520.0,
-            "y": 0.0
-          },
-          "params": {},
-          "comment": "Only inside the agent's folder."
-        },
-        {
-          "id": "no_file",
-          "type": "combine",
-          "label": "No CHUMMY.md",
-          "position": {
-            "x": 780.0,
-            "y": 120.0
-          },
-          "params": {
-            "format": "(none: this folder has no CHUMMY.md)",
-            "inputs": 1
-          }
-        },
-        {
-          "id": "instr",
-          "type": "store",
-          "label": "Remember the instructions",
-          "position": {
-            "x": 1040.0,
-            "y": 0.0
-          },
-          "params": {
-            "key": "instructions",
-            "max_chars": 2000
-          },
-          "comment": "{{instructions}}"
-        },
-        {
           "id": "top",
           "type": "combine",
           "label": "Top of the folder",
           "position": {
             "x": 260.0,
-            "y": 300.0
+            "y": 0.0
           },
           "params": {
             "format": ".",
@@ -472,7 +421,7 @@
           "label": "List the folder",
           "position": {
             "x": 520.0,
-            "y": 300.0
+            "y": 0.0
           },
           "params": {}
         },
@@ -482,7 +431,7 @@
           "label": "One per line",
           "position": {
             "x": 780.0,
-            "y": 300.0
+            "y": 0.0
           },
           "params": {
             "separator": "\n"
@@ -494,7 +443,7 @@
           "label": "First 30",
           "position": {
             "x": 1040.0,
-            "y": 300.0
+            "y": 0.0
           },
           "params": {
             "pattern": "\\A(?:[^\\n]*(?:\\n|\\z)){1,30}"
@@ -506,7 +455,7 @@
           "label": "As text",
           "position": {
             "x": 1300.0,
-            "y": 300.0
+            "y": 0.0
           },
           "params": {
             "separator": ""
@@ -518,7 +467,7 @@
           "label": "Anything?",
           "position": {
             "x": 1560.0,
-            "y": 300.0
+            "y": 0.0
           },
           "params": {
             "pattern": "\\S"
@@ -530,7 +479,7 @@
           "label": "Empty folder",
           "position": {
             "x": 1820.0,
-            "y": 420.0
+            "y": 120.0
           },
           "params": {
             "format": "(empty)",
@@ -543,7 +492,7 @@
           "label": "Couldn't list",
           "position": {
             "x": 780.0,
-            "y": 450.0
+            "y": 150.0
           },
           "params": {
             "format": "(couldn't list it: _INPUT1_)",
@@ -556,7 +505,7 @@
           "label": "Remember the folder",
           "position": {
             "x": 2080.0,
-            "y": 300.0
+            "y": 0.0
           },
           "params": {
             "key": "folder",
@@ -570,7 +519,7 @@
           "label": "No to-do list yet",
           "position": {
             "x": 260.0,
-            "y": 600.0
+            "y": 300.0
           },
           "params": {
             "format": "(none yet)",
@@ -583,7 +532,7 @@
           "label": "Start the to-do list",
           "position": {
             "x": 520.0,
-            "y": 600.0
+            "y": 300.0
           },
           "params": {
             "key": "todos",
@@ -596,7 +545,7 @@
           "label": "No work yet",
           "position": {
             "x": 260.0,
-            "y": 750.0
+            "y": 450.0
           },
           "params": {
             "format": "(nothing yet)",
@@ -609,7 +558,7 @@
           "label": "Start the progress",
           "position": {
             "x": 520.0,
-            "y": 750.0
+            "y": 450.0
           },
           "params": {
             "key": "progress",
@@ -622,7 +571,7 @@
           "label": "Nothing decided yet",
           "position": {
             "x": 260.0,
-            "y": 900.0
+            "y": 600.0
           },
           "params": {
             "format": "(not decided yet)",
@@ -635,7 +584,7 @@
           "label": "Start the next move",
           "position": {
             "x": 520.0,
-            "y": 900.0
+            "y": 600.0
           },
           "params": {
             "key": "next",
@@ -651,58 +600,6 @@
           },
           "to": {
             "block": "req",
-            "port": "in"
-          }
-        },
-        {
-          "from": {
-            "block": "msg",
-            "port": "out"
-          },
-          "to": {
-            "block": "which",
-            "port": "in1"
-          }
-        },
-        {
-          "from": {
-            "block": "which",
-            "port": "out"
-          },
-          "to": {
-            "block": "read",
-            "port": "path"
-          }
-        },
-        {
-          "from": {
-            "block": "read",
-            "port": "out"
-          },
-          "to": {
-            "block": "instr",
-            "port": "in"
-          },
-          "label": "found"
-        },
-        {
-          "from": {
-            "block": "read",
-            "port": "error"
-          },
-          "to": {
-            "block": "no_file",
-            "port": "in1"
-          },
-          "label": "no file"
-        },
-        {
-          "from": {
-            "block": "no_file",
-            "port": "out"
-          },
-          "to": {
-            "block": "instr",
             "port": "in"
           }
         },
@@ -890,10 +787,10 @@
       "notes": [
         {
           "id": "n1",
-          "text": "Like a coding agent's start-up context: the project's instruction file (here CHUMMY.md) and a look at the folder. Everything stays inside the agent's folder.",
+          "text": "Like a coding agent's start-up context: a look at the folder, which stays inside the agent's folder. No instruction file is read: the agent can write in its folder, so one could steer later runs.",
           "position": {
             "x": 0.0,
-            "y": 1050.0
+            "y": 750.0
           },
           "width": 420.0,
           "height": 100.0
@@ -1984,7 +1881,7 @@
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# The user's instructions for this folder (CHUMMY.md)\n{{instructions}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           },
           "comment": "The same instructions, then the summary."
         },
@@ -2960,7 +2857,7 @@
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# The user's instructions for this folder (CHUMMY.md)\n{{instructions}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           },
           "comment": "The instructions (filled in fresh at every call), then your message."
         },
@@ -3054,7 +2951,7 @@
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# The user's instructions for this folder (CHUMMY.md)\n{{instructions}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           }
         },
         {
@@ -3269,7 +3166,7 @@
   "notes": [
     {
       "id": "n1",
-      "text": "Chummy assistant (small)\n\n1. Get ready: your request, a little of the conversation, CHUMMY.md and the folder's top level.\n2. Agent loop: one step at a time. Before each call, Decide what's next picks the step (check the last change, ask you, or the next to-do) and Work is told to do just that.\n3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? Empty answers and unchecked steps are sent back; then a check of the answer sends it back if something's wrong (twice at most). A question for you ends the turn.\n5. Light context: short results and summaries, and room is made at 60% of the context.\n\nDouble-click a function block to see inside.",
+      "text": "Chummy assistant (small)\n\n1. Get ready: your request, a little of the conversation and the folder's top level.\n2. Agent loop: one step at a time. Before each call, Decide what's next picks the step (check the last change, ask you, or the next to-do) and Work is told to do just that.\n3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? Empty answers and unchecked steps are sent back; then a check of the answer sends it back if something's wrong (twice at most). A question for you ends the turn.\n5. Light context: short results and summaries, and room is made at 60% of the context.\n\nDouble-click a function block to see inside.",
       "position": {
         "x": 0.0,
         "y": 450.0

@@ -550,9 +550,7 @@ modelled on the basic behaviour of Claude Code's query loop). Every part is
 a function with comments, labels and notes, so it reads well in the editor.
 
 1. **Get ready.** Saves the request (`{{request}}`) and the conversation
-   before it (`{{conversation}}`), reads `CHUMMY.md` from the top of the
-   agent's folder into `{{instructions}}` (your instructions for this
-   folder, like a project instruction file), lists the folder's top level
+   before it (`{{conversation}}`), lists the folder's top level
    (first 60 entries) into `{{folder}}`, and starts `{{todos}}` and
    `{{progress}}`, and `{{next}}` ("(not decided yet)").
 2. **Decide what's next** steers the work. Before every *Work* call (the
