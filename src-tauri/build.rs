@@ -58,6 +58,7 @@ fn main() {
             "stop_run",
             "pause_run",
             "resume_run",
+            "interject",
             "discard_paused",
             "list_paused",
             "list_runs",

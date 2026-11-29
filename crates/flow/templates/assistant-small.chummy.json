@@ -332,6 +332,130 @@
       ]
     },
     {
+      "id": "keep_notes",
+      "name": "Keep your notes",
+      "description": "When Your notes adds notes you sent during the run: they're added to {{user_notes}}, and {{your_notes}} becomes a section listing them all, which Work's system message (and Decide what's next) shows for the rest of the request, so they're not forgotten when the conversation is started afresh or summarised.",
+      "inputs": [
+        {
+          "name": "notes",
+          "label": "Notes",
+          "to": {
+            "block": "notes",
+            "port": "in"
+          }
+        }
+      ],
+      "outputs": [],
+      "blocks": [
+        {
+          "id": "notes",
+          "type": "forward",
+          "label": "Notes",
+          "position": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "params": {}
+        },
+        {
+          "id": "add",
+          "type": "combine",
+          "label": "Add them",
+          "position": {
+            "x": 260.0,
+            "y": 0.0
+          },
+          "params": {
+            "format": "{{user_notes}}_INPUT1_\n\n",
+            "inputs": 1
+          }
+        },
+        {
+          "id": "save",
+          "type": "store",
+          "label": "All your notes",
+          "position": {
+            "x": 520.0,
+            "y": 0.0
+          },
+          "params": {
+            "key": "user_notes",
+            "max_chars": 4000
+          },
+          "comment": "{{user_notes}}: the newest 4,000 characters."
+        },
+        {
+          "id": "section",
+          "type": "combine",
+          "label": "As a section",
+          "position": {
+            "x": 780.0,
+            "y": 0.0
+          },
+          "params": {
+            "format": "# Notes the user sent while you were working\nFollow them for the rest of this request. If they disagree, the newest wins.\n\n{{user_notes}}",
+            "inputs": 1
+          }
+        },
+        {
+          "id": "keep",
+          "type": "store",
+          "label": "For the system message",
+          "position": {
+            "x": 1040.0,
+            "y": 0.0
+          },
+          "params": {
+            "key": "your_notes",
+            "max_chars": 5000
+          },
+          "comment": "{{your_notes}}: empty until you send a note."
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "block": "notes",
+            "port": "out"
+          },
+          "to": {
+            "block": "add",
+            "port": "in1"
+          }
+        },
+        {
+          "from": {
+            "block": "add",
+            "port": "out"
+          },
+          "to": {
+            "block": "save",
+            "port": "in"
+          }
+        },
+        {
+          "from": {
+            "block": "save",
+            "port": "out"
+          },
+          "to": {
+            "block": "section",
+            "port": "in1"
+          }
+        },
+        {
+          "from": {
+            "block": "section",
+            "port": "out"
+          },
+          "to": {
+            "block": "keep",
+            "port": "in"
+          }
+        }
+      ]
+    },
+    {
       "id": "get_ready",
       "name": "Get ready",
       "description": "Before the first model call: remembers the request and the conversation, lists the folder's top level, and starts an empty to-do list. Ready fires once everything is saved.",
@@ -1004,7 +1128,7 @@
             "y": -200.0
           },
           "params": {
-            "format": "You are directing the work on the user's request:\n{{request}}\n\nThe to-do list:\n{{todos}}\n\nThe step being worked on until now:\n{{next}}\n\nThe latest part of the work (the newest is at the end):\n_INPUT1_\n\nDecide the ONE next step to take now to finish the user's request. Choose the first that fits:\n1. If the last step changed a file and that wasn't checked yet, the step is to check it.\n2. If the request is unclear, or the same thing has failed twice, the step is to ask the user: write \"Ask the user: \" and one short question.\n3. If the to-do list has an unchecked item, the step is the first one.\n4. If the request is fully done and checked, write: \"Give the user the final answer now.\"\nOtherwise, the step that gets the request done. Stay on the request: no side tasks. Write the step as a direct instruction in one sentence of at most 25 words, starting with a verb and naming the file, tool or fact it's about, for example: \"Read notes.txt and find this month's total.\" Write only that sentence.",
+            "format": "You are directing the work on the user's request:\n{{request}}\n\n{{your_notes}}The to-do list:\n{{todos}}\n\nThe step being worked on until now:\n{{next}}\n\nThe latest part of the work (the newest is at the end):\n_INPUT1_\n\nDecide the ONE next step to take now to finish the user's request. Choose the first that fits:\n1. If the last step changed a file and that wasn't checked yet, the step is to check it.\n2. If the request is unclear, or the same thing has failed twice, the step is to ask the user: write \"Ask the user: \" and one short question.\n3. If the to-do list has an unchecked item, the step is the first one.\n4. If the request is fully done and checked, write: \"Give the user the final answer now.\"\nOtherwise, the step that gets the request done. Stay on the request: no side tasks. Write the step as a direct instruction in one sentence of at most 25 words, starting with a verb and naming the file, tool or fact it's about, for example: \"Read notes.txt and find this month's total.\" Write only that sentence.",
             "inputs": 1
           }
         },
@@ -1881,7 +2005,7 @@
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n{{your_notes}}# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           },
           "comment": "The same instructions, then the summary."
         },
@@ -2805,7 +2929,7 @@
     {
       "id": "agent",
       "name": "Agent loop",
-      "description": "The core loop: before each call, Decide what's next picks the one next step (shown in the run's pane and sent to Work as its last message); then Work is called with the conversation so far; if it calls tools, what it said is shown, the calls run (your approvals apply) and the results go back to it; when it answers without tool calls, Done? decides whether that's the final answer. If Work or Run tool fails, Report what went wrong says why and the loop tries again from the start (3 times at most).",
+      "description": "The core loop: each turn starts with Your notes, which adds anything you sent during the run to the conversation; then Decide what's next picks the one next step (shown in the run's pane and sent to Work as its last message); then Work is called with the conversation so far; if it calls tools, what it said is shown, the calls run (your approvals apply) and the results go back to it; when it answers without tool calls, Done? decides whether that's the final answer. If Work or Run tool fails, Report what went wrong says why and the loop tries again from the start (3 times at most).",
       "inputs": [
         {
           "name": "request",
@@ -2857,16 +2981,42 @@
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n{{your_notes}}# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           },
           "comment": "The instructions (filled in fresh at every call), then your message."
+        },
+        {
+          "id": "notes",
+          "type": "interject",
+          "label": "Your notes",
+          "position": {
+            "x": 560.0,
+            "y": 0.0
+          },
+          "params": {
+            "format": "(The user sent this while you were working. Take it into account from here on.)\n\n_INPUT_"
+          },
+          "comment": "Anything you send during the run (pause, add a note, resume; /interject in a channel) joins the conversation here, before the next step is decided."
+        },
+        {
+          "id": "keep_notes",
+          "type": "function",
+          "label": "Keep your notes",
+          "position": {
+            "x": 860.0,
+            "y": -250.0
+          },
+          "params": {
+            "function": "keep_notes"
+          },
+          "comment": "Also as {{your_notes}}, in Work's system message for the rest of the request."
         },
         {
           "id": "next",
           "type": "function",
           "label": "Decide what's next",
           "position": {
-            "x": 560.0,
+            "x": 860.0,
             "y": 0.0
           },
           "params": {
@@ -2879,7 +3029,7 @@
           "type": "llm",
           "label": "Work",
           "position": {
-            "x": 860.0,
+            "x": 1160.0,
             "y": 0.0
           },
           "params": {
@@ -2894,7 +3044,7 @@
           "type": "function",
           "label": "Show what it says",
           "position": {
-            "x": 1160.0,
+            "x": 1460.0,
             "y": 250.0
           },
           "params": {
@@ -2906,7 +3056,7 @@
           "type": "run_tool",
           "label": "Run tool",
           "position": {
-            "x": 1460.0,
+            "x": 1760.0,
             "y": 250.0
           },
           "params": {
@@ -2919,7 +3069,7 @@
           "type": "function",
           "label": "Make room",
           "position": {
-            "x": 1760.0,
+            "x": 2060.0,
             "y": 250.0
           },
           "params": {
@@ -2932,7 +3082,7 @@
           "type": "function",
           "label": "Done?",
           "position": {
-            "x": 1160.0,
+            "x": 1460.0,
             "y": -200.0
           },
           "params": {
@@ -2944,14 +3094,14 @@
           "type": "exchange",
           "label": "Carry on",
           "position": {
-            "x": 1460.0,
+            "x": 1760.0,
             "y": -350.0
           },
           "params": {
             "roles": [
               "user"
             ],
-            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
+            "system": "You are Chummy, a helpful assistant. You work in the user's folder with the tools you have, one step at a time, until the user's request is done.\n\n# Rules\n- Do the step below, and only that step.\n- Before you call a tool, say in one short sentence what you're about to do.\n- Read a file before you change it. After every change, check it: read the file back, or run it.\n- If a tool fails, read the error and try another way. Never repeat the same call.\n- If you're not sure what the user wants, or you're stuck, ask the user one short question and stop. Don't guess.\n- Before deleting or overwriting the user's work, ask the user first.\n- Do what was asked, no more.\n\n# Planning\nFor work with 3 or more steps, keep a to-do list. Write it as a checklist, one step per line:\n- [ ] a step to do\n- [x] a step that's done\nWrite the whole list again each time you finish a step. For simple requests, skip the list.\n\n# Finishing\nWhen everything is done and checked, give your final answer, with no tool calls: short, what you did and what came out. If something failed or you couldn't check it, say so.\n\n# Your to-do list now\n{{todos}}\n\n# Your current step\n{{next}}\n\n{{your_notes}}# The user's folder (top level)\n{{folder}}\n\n# Conversation before this request\n{{conversation}}"
           }
         },
         {
@@ -2959,7 +3109,7 @@
           "type": "forward",
           "label": "Final answer",
           "position": {
-            "x": 1460.0,
+            "x": 1760.0,
             "y": -150.0
           },
           "params": {}
@@ -2969,7 +3119,7 @@
           "type": "function",
           "label": "Report what went wrong",
           "position": {
-            "x": 1160.0,
+            "x": 1460.0,
             "y": 500.0
           },
           "params": {
@@ -2982,7 +3132,7 @@
           "type": "forward",
           "label": "Failed",
           "position": {
-            "x": 1460.0,
+            "x": 1760.0,
             "y": 650.0
           },
           "params": {}
@@ -3005,9 +3155,30 @@
             "port": "out"
           },
           "to": {
+            "block": "notes",
+            "port": "in"
+          }
+        },
+        {
+          "from": {
+            "block": "notes",
+            "port": "out"
+          },
+          "to": {
             "block": "next",
             "port": "exchange"
           }
+        },
+        {
+          "from": {
+            "block": "notes",
+            "port": "notes"
+          },
+          "to": {
+            "block": "keep_notes",
+            "port": "notes"
+          },
+          "label": "when you sent some"
         },
         {
           "from": {
@@ -3057,8 +3228,8 @@
             "port": "exchange"
           },
           "to": {
-            "block": "next",
-            "port": "exchange"
+            "block": "notes",
+            "port": "in"
           },
           "label": "next turn"
         },
@@ -3100,8 +3271,8 @@
             "port": "out"
           },
           "to": {
-            "block": "next",
-            "port": "exchange"
+            "block": "notes",
+            "port": "in"
           }
         },
         {
@@ -3132,8 +3303,8 @@
             "port": "exchange"
           },
           "to": {
-            "block": "next",
-            "port": "exchange"
+            "block": "notes",
+            "port": "in"
           },
           "label": "try again"
         },
@@ -3152,7 +3323,7 @@
       "notes": [
         {
           "id": "n1",
-          "text": "The core cycle: Decide what's next ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The loop's limits (model calls, tool calls) stop a model that never finishes.",
+          "text": "The core cycle: Your notes ⇄ Decide what's next ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The loop's limits (model calls, tool calls) stop a model that never finishes.",
           "position": {
             "x": 0.0,
             "y": -500.0
@@ -3166,7 +3337,7 @@
   "notes": [
     {
       "id": "n1",
-      "text": "Chummy assistant (small)\n\n1. Get ready: your request, a little of the conversation and the folder's top level.\n2. Agent loop: one step at a time. Before each call, Decide what's next picks the step (check the last change, ask you, or the next to-do) and Work is told to do just that.\n3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? Empty answers and unchecked steps are sent back; then a check of the answer sends it back if something's wrong (twice at most). A question for you ends the turn.\n5. Light context: short results and summaries, and room is made at 60% of the context.\n\nDouble-click a function block to see inside.",
+      "text": "Chummy assistant (small)\n\n1. Get ready: your request, a little of the conversation and the folder's top level.\n2. Agent loop: one step at a time. Before each call, Decide what's next picks the step (check the last change, ask you, or the next to-do) and Work is told to do just that.\n3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? Empty answers and unchecked steps are sent back; then a check of the answer sends it back if something's wrong (twice at most). A question for you ends the turn.\n5. Light context: short results and summaries, and room is made at 60% of the context.\n6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the conversation before the next step is decided.\n\nDouble-click a function block to see inside.",
       "position": {
         "x": 0.0,
         "y": 450.0

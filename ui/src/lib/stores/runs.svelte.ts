@@ -40,7 +40,7 @@ export interface RunView {
 
 /** One part of a run's response (as chat message roles). */
 export interface Part {
-  role: "assistant" | "question" | "answer" | "notice";
+  role: "assistant" | "question" | "answer" | "interjection" | "notice";
   text: string;
 }
 

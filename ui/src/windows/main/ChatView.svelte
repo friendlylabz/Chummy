@@ -11,6 +11,7 @@
   import Button from "$lib/components/Button.svelte";
   import AskCard from "$lib/components/AskCard.svelte";
   import MessageSteps from "./MessageSteps.svelte";
+  import InterjectDialog from "./InterjectDialog.svelte";
   import type { ChatMessage } from "$lib/ipc";
   import type { Snippet } from "svelte";
 
@@ -18,6 +19,8 @@
 
   /** The message (or response) whose trash can was clicked: it asks "Delete?" first. */
   let confirming = $state<string | null>(null);
+  /** The note dialog, for the chat's running or paused run. */
+  let noting = $state<"running" | "paused" | null>(null);
 
   function confirmDelete(ids: string[]) {
     confirming = null;
@@ -214,12 +217,28 @@
           <div class="part asked-part"><Icon name="ask" size={14} /><div><Formatted text={p.text} /></div></div>
         {:else if p.role === "answer"}
           <div class="part answer-part"><span class="who">You</span><span data-selectable>{p.text}</span></div>
+        {:else if p.role === "interjection"}
+          <div class="part answer-part note-part">
+            <span class="who">Your note</span><span data-selectable>{p.text}</span>
+          </div>
         {:else}
           <div class="msg notice in-response">
             <Icon name={status === "stopped" ? "stop" : status === "paused" ? "pause" : "alert"} size={14} />
             <span data-selectable>{p.text}</span>
             {#if status === "paused" && pausedHere && pausedHere.run_id === runId}
               <span class="paused-actions">
+                {#if pausedHere.takes_notes}
+                  <Button
+                    variant="ghost"
+                    icon="note"
+                    disabled={paused.busy[pausedHere.chat_id]}
+                    title="Tell the agent something before it carries on"
+                    onclick={() => (noting = "paused")}
+                    >{pausedHere.notes.length
+                      ? `${pausedHere.notes.length} note${pausedHere.notes.length === 1 ? "" : "s"} · Add`
+                      : "Add a note"}</Button
+                  >
+                {/if}
                 <Button
                   variant="ghost"
                   icon="trash"
@@ -304,6 +323,14 @@
                   ? `${r.currentLabel}…`
                   : "Working…"}</span
             >
+            {#if r.info.takes_notes}
+              <Button
+                variant="ghost"
+                icon="note"
+                title="Tell the agent something: it reads it before its next step"
+                onclick={() => (noting = "running")}>Note</Button
+              >
+            {/if}
             {#if r.info.pausable}
               <Button
                 variant="ghost"
@@ -343,6 +370,15 @@
     {#each waiting as p (p.id)}
       <AskCard pending={p} showOrigin={p.origin.kind === "job"} answerHere={p.id !== composerAsk?.id} />
     {/each}
+
+    {#if noting && chat.chatId && (noting === "running" ? run : pausedHere)}
+      <InterjectDialog
+        agentId={agent.id}
+        chatId={chat.chatId}
+        running={noting === "running"}
+        onclose={() => (noting = null)}
+      />
+    {/if}
   </div>
   {#if footer}
     <div class="footer">

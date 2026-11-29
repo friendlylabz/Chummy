@@ -24,6 +24,8 @@ pub enum Line {
     Reply(String),
     Question(String),
     Answer(String),
+    /// A note the person sent during the run, once the run took it.
+    Interjection(String),
     /// How the run ended, when that needs saying ("Stopped.", "Paused…").
     Notice(String),
     /// Its figures, once it's done (time, model calls, steps…).
@@ -64,6 +66,7 @@ impl RunView {
                 Said::push(&mut self.parts, &s.role, &s.text);
                 out.push(match s.role.as_str() {
                     "question" => Line::Question(s.text.clone()),
+                    "interjection" => Line::Interjection(s.text.clone()),
                     _ => Line::Answer(s.text.clone()),
                 });
             }
@@ -113,6 +116,7 @@ impl RunView {
             .map(|p| match p.role.as_str() {
                 "question" => format!("Question: {}", p.text),
                 "answer" => format!("Answer: {}", p.text),
+                "interjection" => format!("Your note: {}", p.text),
                 "notice" => format!("({})", p.text.trim()),
                 _ => p.text.clone(),
             })

@@ -195,6 +195,13 @@ pub enum Entry {
         block: String,
         text: String,
     },
+    /// Notes the user sent during the run, given to the model by an
+    /// Interjections block.
+    Interjected {
+        at: u64,
+        block: String,
+        notes: Vec<String>,
+    },
     End(RunEnd),
     /// Lines that couldn't be read (only made when reading).
     Unreadable {
@@ -251,6 +258,11 @@ impl Entry {
                 at,
                 block: block.clone(),
                 text: text.clone(),
+            },
+            Event::Interjected { block, notes } => Entry::Interjected {
+                at,
+                block: block.clone(),
+                notes: notes.clone(),
             },
             // A Pane output's input is in its block step already, and the
             // run's end has its final figures.

@@ -331,6 +331,8 @@ export function summary(b: Block): string {
     }
     case "augment":
       return `${s(p.role) || "user"}: ${s(p.format).replace(/\s+/g, " ").trim()}`;
+    case "interject":
+      return "Your notes during the run, as user messages";
     case "exchange":
       return s(p.system).replace(/\s+/g, " ").trim() || (Array.isArray(p.roles) ? p.roles.join(", ") : "");
     case "read_exchange":

@@ -28,8 +28,8 @@ pub use platform::{
     Platform, RunEvent, RunFinished, RunPausing, RunSaid, Update,
 };
 pub use run::{
-    active_chat, answer, append, discard_paused, emit_index, host, msg_id, pause_run, prepare,
-    resume_run, run_job, send_message, snapshot, test_run,
+    Interjected, NOTE_CHARS, active_chat, answer, append, discard_paused, emit_index, host,
+    interject, msg_id, pause_run, prepare, resume_run, run_job, send_message, snapshot, test_run,
 };
 pub use runs::{Live, PANE_LINES, RunInfo, RunLive, Said};
 pub use store::{ChatStore, PausedOpenError, PausedStore};
@@ -67,6 +67,9 @@ pub struct Session {
     /// Set when the program shuts down: pausing chat runs may then cut a
     /// model call short (it's asked again on resuming).
     hurry: AtomicBool,
+    /// Held while a paused run is changed (a note added) or taken to
+    /// resume, so one can't undo the other.
+    paused_op: Mutex<()>,
 }
 
 impl Session {
@@ -78,6 +81,7 @@ impl Session {
             asks: AskBroker::new(),
             usage,
             hurry: AtomicBool::new(false),
+            paused_op: Mutex::new(()),
         }
     }
 

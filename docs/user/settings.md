@@ -124,7 +124,7 @@ delete it (the rooms stay, but nobody can reach the agent through them).
 In a room, a message starts a run of the agent's loop (shown in the
 sessions panel, and in the agent's chats as a chat with that person);
 replying to a question answers it; `/help` lists the commands (`/stop`,
-`/pause`, `/resume`, `/new`, `/status`, `/jobs`, `/run`…). The connection
+`/pause`, `/interject`, `/resume`, `/new`, `/status`, `/jobs`, `/run`…). The connection
 to the homeserver is Chummy's own, like model connections, so the Internet
 permission doesn't apply to it.
 

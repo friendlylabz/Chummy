@@ -128,7 +128,14 @@ pub struct AgentHost<S: Services> {
     run_key: String,
     /// The sandbox this run's tools last ran in, told when the run ends.
     sandbox_used: std::sync::Mutex<Option<Arc<dyn SandboxBackend>>>,
+    /// Notes the user sent during the run, waiting for an Interjections
+    /// block.
+    interjections: Interjections,
 }
+
+/// Notes the user sends a run, oldest first: shared by the run's host (an
+/// Interjections block takes them) and whoever adds to them.
+pub type Interjections = Arc<std::sync::Mutex<Vec<String>>>;
 
 /// A key no other run has, in this process or an earlier one.
 fn new_run_key() -> String {
@@ -231,7 +238,13 @@ impl<S: Services> AgentHost<S> {
             clients: Default::default(),
             run_key: new_run_key(),
             sandbox_used: Default::default(),
+            interjections: Default::default(),
         }
+    }
+
+    /// This run's waiting notes (see [`Interjections`]).
+    pub fn interjections(&self) -> Interjections {
+        self.interjections.clone()
     }
 
     pub fn jail(&self) -> Result<&Jail, String> {
@@ -618,6 +631,10 @@ impl<S: Services> Host for AgentHost<S> {
             resets_in: usage::until_midnight(),
             extra: (limit / 4).max(10_000),
         }
+    }
+
+    fn take_interjections(&self) -> Vec<String> {
+        std::mem::take(&mut *self.interjections.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     fn context(&self, model: Option<&str>) -> ContextLimits {

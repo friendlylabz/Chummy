@@ -562,7 +562,7 @@ export interface ReviewView {
 
 export interface ChatMessage {
   id: string;
-  role: "user" | "assistant" | "notice" | "question" | "answer";
+  role: "user" | "assistant" | "notice" | "question" | "answer" | "interjection";
   text: string;
   at: number;
   /** A job's name, for questions that came from a job. */
@@ -572,7 +572,7 @@ export interface ChatMessage {
 /** A running run as a window needs it after opening or reloading. */
 export interface RunLive {
   /** What it has said so far: replies, and questions with their answers. */
-  said: { role: "assistant" | "question" | "answer"; text: string }[];
+  said: { role: "assistant" | "question" | "answer" | "interjection"; text: string }[];
   /** The block running now, and its label. */
   block: string | null;
   label: string;
@@ -601,6 +601,8 @@ export interface RunInfo {
   pausable: boolean;
   /** For a resumed run: how long it worked before pausing, in ms. */
   resumed_ms?: number;
+  /** Its loop has an Interjections block, so notes can be sent to it while it runs. */
+  takes_notes: boolean;
 }
 
 /** A run that finished lately (three are kept for each agent). */
@@ -719,7 +721,14 @@ export interface PausedInfo {
   reason: string | null;
   /** Kept in the Chummy folder; false: in memory only (no system keychain). */
   saved: boolean;
+  /** Its loop has an Interjections block, so notes can be sent to it. */
+  takes_notes: boolean;
+  /** Notes waiting for it, oldest first. */
+  notes: string[];
 }
+
+/** Where a note went: to the running run, or kept for the paused one. */
+export type Interjected = { to: "running" } | { to: "paused"; waiting: number };
 export type BlockState = "waiting" | "running" | "done" | "failed";
 export type FlowEvent =
   | { type: "block_state"; block: string; label: string; state: BlockState }
@@ -732,6 +741,7 @@ export type FlowEvent =
   | { type: "pane"; block: string; text: string }
   | { type: "asked"; block: string; text: string }
   | { type: "answered"; block: string }
+  | { type: "interjected"; block: string; notes: string[] }
   | ({ type: "step" } & StepLog)
   | ({ type: "model_call" } & ModelLog)
   | ({ type: "progress" } & Progress);
@@ -868,6 +878,7 @@ export type LogEntry =
   | { type: "asked"; at: number; block: string; text: string }
   | { type: "answered"; at: number; block: string }
   | { type: "reply"; at: number; block: string; text: string }
+  | { type: "interjected"; at: number; block: string; notes: string[] }
   | ({ type: "end" } & RunEnd)
   | { type: "unreadable"; lines: number; reason: string };
 export interface RunListItem {
@@ -1301,6 +1312,9 @@ export const commands = {
   pauseRun: (runId: string) => call<void>("pause_run", { runId }),
   /** Carries on a chat's paused run; returns the new run's id. */
   resumeRun: (agentId: string, chatId: string) => call<string>("resume_run", { agentId, chatId }),
+  /** Sends a note to a chat's run (running or paused); its Interjections block adds it to the conversation. */
+  interject: (agentId: string, chatId: string, note: string) =>
+    call<Interjected>("interject", { agentId, chatId, note }),
   /** Throws away a chat's paused run, after asking; returns whether it did. */
   discardPaused: (agentId: string, chatId: string) => call<boolean>("discard_paused", { agentId, chatId }),
   listPaused: () => call<PausedInfo[]>("list_paused", undefined, () => []),
@@ -1476,7 +1490,8 @@ export const events = {
   /** Channels' connection state and verifications, by channel id. */
   onChannelsChanged: (cb: (live: Record<string, ChannelLive>) => void) => on("channels:changed", cb),
   /** A question and your answer, added to a running chat run's response. */
-  onRunSaid: (cb: (e: { run_id: string; role: "question" | "answer"; text: string }) => void) => on("run:said", cb),
+  onRunSaid: (cb: (e: { run_id: string; role: "question" | "answer" | "interjection"; text: string }) => void) =>
+    on("run:said", cb),
   onChatMessage: (cb: (e: { agent_id: string; chat_id: string; message: ChatMessage }) => void) =>
     on("chat:message", cb),
   /** A run's figures changed on its messages (a resumed run is one response). */

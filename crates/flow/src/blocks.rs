@@ -87,6 +87,13 @@ fn d_user() -> Role {
 fn d_input() -> String {
     "_INPUT_".into()
 }
+fn d_interjection() -> String {
+    INTERJECTION_FORMAT.into()
+}
+
+/// How an Interjections block words a note by default.
+pub const INTERJECTION_FORMAT: &str =
+    "(The user sent this while you were working. Take it into account from here on.)\n\n_INPUT_";
 
 /// Whether a model block must call a tool.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -522,6 +529,16 @@ pub struct AugmentParams {
     pub format: String,
 }
 
+/// Interjections: notes the user sent while the run was going (or paused),
+/// added to the exchange as user messages.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InterjectParams {
+    /// `_INPUT_` is replaced by the note.
+    #[serde(default = "d_interjection")]
+    pub format: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReadExchangeParams {
@@ -657,6 +674,9 @@ pub enum BlockKind {
     Outline(OutlineParams),
     Exchange(StartExchangeParams),
     Augment(AugmentParams),
+    /// Adds the notes the user sent during the run to the exchange passing
+    /// through (see [`InterjectParams`]).
+    Interject(InterjectParams),
     ReadExchange(ReadExchangeParams),
     /// Takes the last messages off an exchange.
     DropLast(DropLastParams),
@@ -715,7 +735,7 @@ impl BlockKind {
                 port("exchange", "Exchange", ValueKind::Exchange),
                 port("in", "Add", Any),
             ],
-            ReadExchange(_) | ContextCheck(_) | DropLast(_) => {
+            ReadExchange(_) | ContextCheck(_) | DropLast(_) | Interject(_) => {
                 vec![port("in", "Exchange", ValueKind::Exchange)]
             }
             Forward(_) | Remember(_) => vec![port("in", "In", Any)],
@@ -769,6 +789,10 @@ impl BlockKind {
             ContextCheck(_) => vec![
                 port("room", "Has room", ValueKind::Exchange),
                 port("full", "Full", ValueKind::Exchange),
+            ],
+            Interject(_) => vec![
+                port("out", "Exchange", ValueKind::Exchange),
+                port("notes", "Notes", Text),
             ],
             Input(_) | History(_) | Fixed(_) | Combine(_) | ForEach(_) | Join(_) => {
                 vec![port("out", "Out", Text)]
@@ -832,6 +856,7 @@ impl BlockKind {
             Outline(_) => "outline",
             Exchange(_) => "exchange",
             Augment(_) => "augment",
+            Interject(_) => "interject",
             ReadExchange(_) => "read_exchange",
             DropLast(_) => "drop_last",
             ContextCheck(_) => "context_check",
@@ -1161,6 +1186,19 @@ pub fn catalog() -> Vec<BlockInfo> {
                 },
             ],
             json!({ "prompt": "_INPUT_", "timeout_minutes": 0, "default_answer": "" }),
+        ),
+        info(
+            "interject",
+            "Interjections",
+            You,
+            "Lets you send the agent notes during a run: pause it, add a note (or /interject in a channel), resume. Put it on the exchange going into the model block that decides what to do: the exchange passes through, with any notes waiting added as user messages (Notes fires with them too). While tool calls wait for their results, the notes wait for the next pass.",
+            vec![p(
+                "format",
+                "Message",
+                K::Multiline,
+                "_INPUT_ is replaced by the note.",
+            )],
+            json!({ "format": INTERJECTION_FORMAT }),
         ),
         info(
             "decline_calls",

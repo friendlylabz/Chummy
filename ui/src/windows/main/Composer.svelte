@@ -50,7 +50,9 @@
     if (pausedHere)
       return pausedHere.reason
         ? "Paused: the model couldn't be reached. Resume when it's back, or discard."
-        : "Paused. Resume to carry on where it stopped, or discard.";
+        : pausedHere.takes_notes
+          ? "Paused. Add a note for the agent, resume to carry on, or discard."
+          : "Paused. Resume to carry on where it stopped, or discard.";
     return agent ? `Message ${agent.name}…` : "Choose an agent to chat with";
   });
 

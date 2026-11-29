@@ -239,6 +239,9 @@ mod tests {
         /// What each "Decide what's next" call was asked.
         decided: Mutex<Vec<String>>,
         pause: std::sync::Arc<AtomicBool>,
+        /// After this many Work calls (0: never), you send this note.
+        note_after_work: (usize, &'static str),
+        notes: Mutex<Vec<String>>,
     }
 
     fn says(t: &str) -> LlmAnswer {
@@ -346,6 +349,12 @@ mod tests {
             );
             assert!(!call.tools.is_empty(), "the work block gets the tools");
             self.work.lock().unwrap().push(call);
+            if self.note_after_work.0 == self.calls() {
+                self.notes
+                    .lock()
+                    .unwrap()
+                    .push(self.note_after_work.1.into());
+            }
             {
                 let mut f = self.fail_work.lock().unwrap();
                 if *f > 0 {
@@ -410,6 +419,9 @@ mod tests {
         }
         fn context(&self, _: Option<&str>) -> crate::engine::ContextLimits {
             self.limits.unwrap_or_default()
+        }
+        fn take_interjections(&self) -> Vec<String> {
+            std::mem::take(&mut *self.notes.lock().unwrap())
         }
     }
 
@@ -925,6 +937,71 @@ mod tests {
         let out = assist_with(ASSISTANT_SMALL, &host, "Capital of France?").await;
         assert_eq!(out.status, RunStatus::Completed, "{out:?}");
         assert_eq!(out.replies, ["Paris."]);
+    }
+
+    #[tokio::test]
+    async fn every_assistant_takes_your_notes_before_its_next_step() {
+        for id in [ASSISTANT_SMALL, ASSISTANT, ASSISTANT_LARGE] {
+            let t = templates().into_iter().find(|t| t.id == id).unwrap();
+            assert!(t.file.takes_interjections(), "{id}");
+            // Worded as the block's default.
+            let agent = t.file.functions.iter().find(|f| f.id == "agent").unwrap();
+            let notes = agent.blocks.iter().find(|b| b.kind == "interject").unwrap();
+            assert_eq!(
+                notes.params["format"],
+                crate::blocks::INTERJECTION_FORMAT,
+                "{id}"
+            );
+
+            let host = Agentic {
+                note_after_work: (1, "Use the blue folder instead."),
+                ..Agentic::with(vec![
+                    echo("I'll look.", 1),
+                    echo("", 2),
+                    says("Done, in blue."),
+                ])
+            };
+            let out = assist_with(id, &host, "Tidy the folder.").await;
+            assert_eq!(out.status, RunStatus::Completed, "{id}: {out:?}");
+            assert_eq!(out.replies.last().unwrap(), "Done, in blue.", "{id}");
+            // Work's next call has the note right after the tool's result
+            // (and before the Reminder, which is always last).
+            let second = host.sent(1);
+            let note = crate::blocks::INTERJECTION_FORMAT
+                .replace("_INPUT_", "Use the blue folder instead.");
+            let at = second.iter().position(|m| m == &note).expect(id);
+            assert_eq!(second[at - 1], "hi", "{id}: the tool's result");
+            assert_eq!(
+                at + 1 + usize::from(id != ASSISTANT_LARGE),
+                second.len(),
+                "{id}"
+            );
+            assert_eq!(
+                host.sent(0)
+                    .iter()
+                    .filter(|m| m.contains("blue folder"))
+                    .count(),
+                0
+            );
+            // And it's in Work's system message for the rest of the request
+            // (a fresh or summarised conversation doesn't lose it): from the
+            // next call (the large assistant's Work can be called before
+            // it's kept).
+            assert!(!host.system(0).contains("# Notes the user sent"), "{id}");
+            let sys = host.system(2);
+            assert!(
+                sys.contains("# Notes the user sent while you were working\n")
+                    && sys.contains("\n\nUse the blue folder instead.\n\n# The user's folder"),
+                "{id}: {sys}"
+            );
+            // Where the next step is decided, it's decided knowing the note.
+            let decided = host.decided.lock().unwrap();
+            if id == ASSISTANT_LARGE {
+                assert!(decided.is_empty());
+            } else {
+                assert!(decided[1].contains("use the blue folder instead."), "{id}");
+            }
+        }
     }
 
     #[tokio::test]

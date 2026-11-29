@@ -387,6 +387,11 @@ pub trait Host: Send + Sync {
     fn context(&self, _model: Option<&str>) -> ContextLimits {
         ContextLimits::default()
     }
+    /// Takes the notes the user sent the run since it last asked (for an
+    /// Interjections block), oldest first.
+    fn take_interjections(&self) -> Vec<String> {
+        vec![]
+    }
 }
 
 /// The longest tool result a Run tool block passes on: its own limit, but
@@ -491,6 +496,9 @@ pub enum Event {
     /// model is called or answers, a tool is called). Not logged: the run's
     /// end has the final ones.
     Progress(Progress),
+    /// An Interjections block gave the model notes the user sent during the
+    /// run.
+    Interjected { block: String, notes: Vec<String> },
 }
 
 /// A run's figures so far (see [`Event::Progress`]).
@@ -1857,6 +1865,40 @@ impl<'a, H: Host> Runner<'a, H> {
                 }
                 one(Value::Exchange(ex))
             }
+            BlockKind::Interject(p) => {
+                let Value::Exchange(mut ex) = arg(0) else {
+                    return Err(BlockErr::Failed("it needs an exchange".into()));
+                };
+                // A user message can't come between tool calls and their
+                // results: the notes wait for the next pass.
+                let notes: Vec<String> = if ex.pending_calls().is_empty() {
+                    self.host
+                        .take_interjections()
+                        .into_iter()
+                        .map(|n| n.trim().to_string())
+                        .filter(|n| !n.is_empty())
+                        .collect()
+                } else {
+                    vec![]
+                };
+                if notes.is_empty() {
+                    return one(Value::Exchange(ex));
+                }
+                for n in &notes {
+                    ex.messages.push(ExMessage::new(
+                        Role::User,
+                        fill_template(&p.format, Some(n), &self.memory),
+                    ));
+                }
+                on_event(Event::Interjected {
+                    block: path,
+                    notes: notes.clone(),
+                });
+                Ok(vec![
+                    ("out".into(), Value::Exchange(ex)),
+                    ("notes".into(), Value::Text(notes.join("\n\n"))),
+                ])
+            }
             BlockKind::ReadExchange(p) => {
                 let Value::Exchange(ex) = arg(0) else {
                     return Err(BlockErr::Failed("it needs an exchange".into()));
@@ -2703,6 +2745,10 @@ mod tests {
         /// a hurried pause, like a program shutting down mid-call.
         hang_on_call: usize,
         hurry: std::sync::Arc<AtomicBool>,
+        /// Notes the user sent, for Interjections blocks.
+        interjections: Mutex<VecDeque<String>>,
+        /// After this many model calls (0: never), the user sends this note.
+        note_after_call: (usize, &'static str),
     }
 
     fn text(s: &str) -> LlmAnswer {
@@ -2762,6 +2808,12 @@ mod tests {
             }
             if self.pause_after_call == self.calls.lock().unwrap().len() {
                 self.pause.store(true, Ordering::Relaxed);
+            }
+            if self.note_after_call.0 == self.calls.lock().unwrap().len() {
+                self.interjections
+                    .lock()
+                    .unwrap()
+                    .push_back(self.note_after_call.1.into());
             }
             if self.hang_on_call == self.calls.lock().unwrap().len() {
                 self.pause.store(true, Ordering::Relaxed);
@@ -2869,6 +2921,9 @@ mod tests {
         fn grant(&self, _model: Option<&str>, tokens: u64) {
             self.granted.lock().unwrap().push(tokens);
             *self.exhausted.lock().unwrap() = false;
+        }
+        fn take_interjections(&self) -> Vec<String> {
+            self.interjections.lock().unwrap().drain(..).collect()
         }
     }
 
@@ -3469,6 +3524,108 @@ mod tests {
                 ln("m", "out", "out", "in"),
             ],
         )
+    }
+
+    /// The tool loop with an Interjections block on the exchange going into
+    /// the model (`at_tool`: on the model's Tool call output instead, where
+    /// calls are still waiting for results).
+    fn interject_loop(format: Option<&str>, at_tool: bool) -> LoopFile {
+        let params = match format {
+            Some(f) => json!({ "format": f }),
+            None => json!({}),
+        };
+        let mut links = vec![
+            ln("in", "out", "ex", "in"),
+            ln("ex", "out", "note", "in"),
+            ln("note", "out", "m", "in"),
+            ln("m", "out", "out", "in"),
+            ln("note", "notes", "seen", "in"),
+        ];
+        if at_tool {
+            links.extend([
+                ln("m", "tool", "late", "in"),
+                ln("late", "out", "run", "in"),
+            ]);
+        } else {
+            links.push(ln("m", "tool", "run", "in"));
+        }
+        links.push(ln("run", "out", "note", "in"));
+        lp(
+            vec![
+                b("in", "input", json!({})),
+                b("ex", "exchange", json!({})),
+                b("note", "interject", params.clone()),
+                b("late", "interject", params),
+                b("m", "llm", json!({ "tools": ["echo"] })),
+                b("run", "run_tool", json!({})),
+                b("out", "output", json!({})),
+                b("seen", "pane", json!({})),
+            ],
+            links,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_note_sent_during_the_run_reaches_the_next_model_call() {
+        let host = Fake {
+            note_after_call: (1, "Use the word blue instead."),
+            ..Fake::script(vec![
+                calls("echo", json!({ "text": "red" })),
+                text("Done: blue"),
+            ])
+        };
+        let l = interject_loop(None, false);
+        assert!(l.takes_interjections());
+        let (o, ev) = go(&l, &host, "say red").await;
+        assert_eq!(o.status, RunStatus::Completed, "{o:?}");
+        let calls = host.calls.lock().unwrap();
+        // The first call had nothing extra; the second has the note after
+        // the tool's result, as a user message in the block's wording.
+        assert_eq!(calls[0].messages.len(), 1);
+        let second = &calls[1].messages;
+        let roles: Vec<Role> = second.iter().map(|m| m.role).collect();
+        assert_eq!(
+            roles,
+            vec![Role::User, Role::Assistant, Role::Tool, Role::User]
+        );
+        assert_eq!(
+            second[3].text,
+            crate::blocks::INTERJECTION_FORMAT.replace("_INPUT_", "Use the word blue instead.")
+        );
+        assert!(ev.iter().any(|e| matches!(e,
+            Event::Interjected { block, notes } if block == "note" && notes == &["Use the word blue instead."])));
+        // Notes fired with the note too.
+        assert!(ev.iter().any(
+            |e| matches!(e, Event::Pane { text, .. } if text == "Use the word blue instead.")
+        ));
+        assert!(host.interjections.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn notes_wait_while_tool_calls_wait_for_their_results() {
+        let host = Fake {
+            note_after_call: (1, "stop after this"),
+            ..Fake::script(vec![calls("echo", json!({ "text": "x" })), text("ok")])
+        };
+        let (o, ev) = go(
+            &interject_loop(Some("NOTE: _INPUT_ {{nothing}}"), true),
+            &host,
+            "go",
+        )
+        .await;
+        assert_eq!(o.status, RunStatus::Completed, "{o:?}");
+        // "late" saw the call waiting and left the note; "note" took it
+        // after the result, in its own wording.
+        let second = &host.calls.lock().unwrap()[1].messages;
+        assert_eq!(second.last().unwrap().text, "NOTE: stop after this ");
+        let delivered: Vec<&String> = ev
+            .iter()
+            .filter_map(|e| match e {
+                Event::Interjected { block, .. } => Some(block),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(delivered, vec!["note"]);
     }
 
     #[tokio::test]
