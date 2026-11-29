@@ -9,7 +9,7 @@ the version (`## v0.1.5`) in the commit you tag. Keep each line short and
 about what people notice; `scripts/release-notes.mjs v0.1.5` shows what the
 release will say.
 
-## Unreleased
+## v0.1.7
 
 - **Discord channels**, in the app (Settings → Channels) and in chummyd
   (Configure chummyd → Add channel): a Discord bot for an agent, in direct
