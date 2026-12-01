@@ -15,7 +15,7 @@
 //! The vault's own header says how it's locked, and wins over what the
 //! settings say: editing the settings can't make Chummy skip the password.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -74,6 +74,11 @@ pub struct Secrets {
     path: PathBuf,
     kdf: KdfParams,
     backend: Mutex<Backend>,
+    /// With All keys in keychain: which secrets are there, as last read or
+    /// written by Chummy, so asking whether one is set (every settings view
+    /// does, for each model connection) doesn't go to the keychain each
+    /// time. Chummy is the only one that writes these items.
+    present: Mutex<HashMap<String, bool>>,
 }
 
 fn locked_error() -> SecretError {
@@ -129,6 +134,33 @@ impl Secrets {
             path,
             kdf,
             backend: Mutex::new(backend),
+            present: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn present(&self) -> std::sync::MutexGuard<'_, HashMap<String, bool>> {
+        self.present.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Whether `key` is set. With All keys in keychain, the keychain is asked
+    /// only the first time (see `present`); a secret that can't be read
+    /// counts as not set.
+    pub fn has(&self, key: &str) -> bool {
+        match &*self.lock() {
+            Backend::Keychain => {
+                if let Some(&known) = self.present().get(key) {
+                    return known;
+                }
+                match self.keychain.get(key) {
+                    Ok(v) => {
+                        self.present().insert(key.to_string(), v.is_some());
+                        v.is_some()
+                    }
+                    Err(_) => false,
+                }
+            }
+            Backend::Vault(v) => v.get(key).is_some(),
+            Backend::Locked | Backend::Broken(..) => false,
         }
     }
 
@@ -195,7 +227,11 @@ impl Secrets {
 
     pub fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
         match &*self.lock() {
-            Backend::Keychain => self.keychain.get(key),
+            Backend::Keychain => {
+                let v = self.keychain.get(key)?;
+                self.present().insert(key.to_string(), v.is_some());
+                Ok(v)
+            }
             Backend::Vault(v) => Ok(v.get(key)),
             Backend::Locked => Err(locked_error()),
             Backend::Broken(_, why) => Err(SecretError::Unavailable(why.clone())),
@@ -204,7 +240,13 @@ impl Secrets {
 
     pub fn set(&self, key: &str, value: &str) -> Result<(), SecretError> {
         match &mut *self.lock() {
-            Backend::Keychain => self.keychain.set(key, value),
+            Backend::Keychain => {
+                // Unknown until the keychain says, if writing fails.
+                self.present().remove(key);
+                self.keychain.set(key, value)?;
+                self.present().insert(key.to_string(), true);
+                Ok(())
+            }
             Backend::Vault(v) => v.set(key, value).map_err(vault_error),
             Backend::Locked => Err(locked_error()),
             Backend::Broken(_, why) => Err(SecretError::Unavailable(why.clone())),
@@ -213,7 +255,12 @@ impl Secrets {
 
     pub fn delete(&self, key: &str) -> Result<(), SecretError> {
         match &mut *self.lock() {
-            Backend::Keychain => self.keychain.delete(key),
+            Backend::Keychain => {
+                self.present().remove(key);
+                self.keychain.delete(key)?;
+                self.present().insert(key.to_string(), false);
+                Ok(())
+            }
             Backend::Vault(v) => v.delete(key).map_err(vault_error),
             Backend::Locked => Err(locked_error()),
             Backend::Broken(_, why) => Err(SecretError::Unavailable(why.clone())),
@@ -323,6 +370,7 @@ impl Secrets {
         };
 
         // Use the new store, then empty the old one.
+        self.present().clear();
         let old = std::mem::replace(&mut *b, next);
         match old {
             Backend::Keychain => {
@@ -539,5 +587,44 @@ mod tests {
         assert_eq!(p.access(), Access::Password);
         assert_eq!(p.get("a").unwrap().as_deref(), Some("1"));
         assert!(dir2.path().join(vault::FILE_NAME).exists());
+    }
+
+    #[test]
+    fn whether_a_key_is_set_asks_the_keychain_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        #[derive(Default)]
+        struct Counting(MemorySecrets, AtomicUsize);
+        impl SecretStore for Counting {
+            fn get(&self, k: &str) -> Result<Option<String>, SecretError> {
+                self.1.fetch_add(1, Ordering::SeqCst);
+                self.0.get(k)
+            }
+            fn set(&self, k: &str, v: &str) -> Result<(), SecretError> {
+                self.0.set(k, v)
+            }
+            fn delete(&self, k: &str) -> Result<(), SecretError> {
+                self.0.delete(k)
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let keychain = Arc::new(Counting::default());
+        keychain.0.set("old", "1").unwrap();
+        let s = Secrets::open_with(
+            keychain.clone(),
+            dir.path(),
+            Access::AllKeys,
+            KdfParams::FOR_TESTS,
+        );
+        let reads = || keychain.1.load(Ordering::SeqCst);
+        assert!(s.has("old") && s.has("old"));
+        assert!(!s.has("none") && !s.has("none"));
+        assert_eq!(reads(), 2, "once per key");
+        s.set("new", "2").unwrap();
+        s.delete("old").unwrap();
+        assert!(s.has("new") && !s.has("old"));
+        assert_eq!(reads(), 2, "what Chummy wrote is known");
+        // After a move, the new store answers.
+        s.switch(Access::MasterKey, None, &["new".into()]).unwrap();
+        assert!(s.has("new") && !s.has("old"));
     }
 }

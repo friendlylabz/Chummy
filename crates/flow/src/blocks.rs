@@ -1191,7 +1191,7 @@ pub fn catalog() -> Vec<BlockInfo> {
             "interject",
             "Interjections",
             You,
-            "Lets you send the agent notes during a run: pause it, add a note (or /interject in a channel), resume. Put it on the exchange going into the model block that decides what to do: the exchange passes through, with any notes waiting added as user messages (Notes fires with them too). While tool calls wait for their results, the notes wait for the next pass.",
+            "Lets you send the agent notes during a run: pause it, add a note (or /note in a channel), resume. Put it on the exchange going into the model block that decides what to do: the exchange passes through, with any notes waiting added as user messages (Notes fires with them too). While tool calls wait for their results, the notes wait for the next pass.",
             vec![p(
                 "format",
                 "Message",

@@ -98,7 +98,7 @@ fn manager(state: &AppState) -> CmdResult<&chummy_scheduler::Manager<AppJobs>> {
         .ok_or_else(|| "Automation is still starting.".to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_jobs(state: State<'_, AppState>) -> CmdResult<Overview> {
     Ok(manager(&state)?.overview())
 }
@@ -188,7 +188,7 @@ pub fn stop_job(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn job_history(state: State<'_, AppState>, id: String) -> CmdResult<Vec<RunRecord>> {
     Ok(manager(&state)?.history(&id))
 }

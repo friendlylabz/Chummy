@@ -216,7 +216,7 @@ pub trait SandboxBackend: Send + Sync {
 pub fn unusable(m: &ToolManifest, health: &Health) -> Option<String> {
     if m.needs.iter().any(|n| n == "programs") && !health.programs {
         return Some(
-            "Needs a sandbox that can run programs. Choose Container or OpenShell in Security and Privacy."
+            "Needs a sandbox that can run programs. Choose Container or OpenShell in Tools → Sandbox."
                 .into(),
         );
     }

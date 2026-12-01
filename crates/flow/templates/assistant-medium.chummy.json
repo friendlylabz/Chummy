@@ -2736,7 +2736,7 @@
           "params": {
             "format": "(The user sent this while you were working. Take it into account from here on.)\n\n_INPUT_"
           },
-          "comment": "Anything you send during the run (pause, add a note, resume; /interject in a channel) joins the conversation here, before the next step is decided."
+          "comment": "Anything you send during the run (pause, add a note, resume; /note in a channel) joins the conversation here, before the next step is decided."
         },
         {
           "id": "keep_notes",
@@ -3077,7 +3077,7 @@
   "notes": [
     {
       "id": "n1",
-      "text": "Chummy assistant (medium)\n\n1. Get ready: your request, the conversation and the folder's top level.\n2. Agent loop: one model does the work, one step at a time: before each call, Decide what's next picks the next step (shown in the run's pane) and Work is told to do just that. Each answer with tool calls: what it says is shown, the tools run, the results go back. Long conversations are summarised.\n3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? An answer without tool calls is the final answer, unless it's empty or steps are unchecked (then it's sent back, twice at most). A question for you ends the turn.\n5. If Work or Run tool fails, the model says what went wrong (in the chat) and the loop tries again from the start, 3 times at most.\n6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the conversation before the next step.\n\nDouble-click a function block to see inside.",
+      "text": "Chummy assistant (medium)\n\n1. Get ready: your request, the conversation and the folder's top level.\n2. Agent loop: one model does the work, one step at a time: before each call, Decide what's next picks the next step (shown in the run's pane) and Work is told to do just that. Each answer with tool calls: what it says is shown, the tools run, the results go back. Long conversations are summarised.\n3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? An answer without tool calls is the final answer, unless it's empty or steps are unchecked (then it's sent back, twice at most). A question for you ends the turn.\n5. If Work or Run tool fails, the model says what went wrong (in the chat) and the loop tries again from the start, 3 times at most.\n6. Your notes: pause the run, add a note, resume (or /note in a channel), and it joins the conversation before the next step.\n\nDouble-click a function block to see inside.",
       "position": {
         "x": 0.0,
         "y": 450.0

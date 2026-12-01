@@ -2996,7 +2996,7 @@
           "params": {
             "format": "(The user sent this while you were working. Take it into account from here on.)\n\n_INPUT_"
           },
-          "comment": "Anything you send during the run (pause, add a note, resume; /interject in a channel) joins the conversation here, before the next step is decided."
+          "comment": "Anything you send during the run (pause, add a note, resume; /note in a channel) joins the conversation here, before the next step is decided."
         },
         {
           "id": "keep_notes",
@@ -3337,7 +3337,7 @@
   "notes": [
     {
       "id": "n1",
-      "text": "Chummy assistant (small)\n\n1. Get ready: your request, a little of the conversation and the folder's top level.\n2. Agent loop: one step at a time. Before each call, Decide what's next picks the step (check the last change, ask you, or the next to-do) and Work is told to do just that.\n3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? Empty answers and unchecked steps are sent back; then a check of the answer sends it back if something's wrong (twice at most). A question for you ends the turn.\n5. Light context: short results and summaries, and room is made at 60% of the context.\n6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the conversation before the next step is decided.\n\nDouble-click a function block to see inside.",
+      "text": "Chummy assistant (small)\n\n1. Get ready: your request, a little of the conversation and the folder's top level.\n2. Agent loop: one step at a time. Before each call, Decide what's next picks the step (check the last change, ask you, or the next to-do) and Work is told to do just that.\n3. Planning: the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? Empty answers and unchecked steps are sent back; then a check of the answer sends it back if something's wrong (twice at most). A question for you ends the turn.\n5. Light context: short results and summaries, and room is made at 60% of the context.\n6. Your notes: pause the run, add a note, resume (or /note in a channel), and it joins the conversation before the next step is decided.\n\nDouble-click a function block to see inside.",
       "position": {
         "x": 0.0,
         "y": 450.0

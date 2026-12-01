@@ -1,13 +1,18 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { commands, errorText, type ToolView } from "$lib/ipc";
   import { settings } from "$lib/stores/settings.svelte";
   import { tools } from "$lib/stores/tools.svelte";
   import Button from "$lib/components/Button.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import ProgressBar from "$lib/components/ProgressBar.svelte";
+  import SandboxSection from "./SandboxSection.svelte";
 
-  let { gotoSecurity, gotoAgents }: { gotoSecurity: () => void; gotoAgents: () => void } = $props();
+  let {
+    gotoSecurity,
+    gotoAgents,
+    focus = null,
+  }: { gotoSecurity: () => void; gotoAgents: () => void; focus?: "sandbox" | null } = $props();
 
   let error = $state("");
   let open = $state<string | null>(null);
@@ -21,6 +26,20 @@
   );
 
   onMount(() => tools.init());
+
+  // Opened at the sandbox: scroll there once the list above it is shown.
+  let focused = false;
+  $effect(() => {
+    if (focus === "sandbox" && s && !focused) {
+      focused = true;
+      tick().then(showSandbox);
+    }
+  });
+
+  /** Scrolls down to the sandbox section. */
+  function showSandbox() {
+    document.getElementById("sandbox")?.scrollIntoView({ block: "start" });
+  }
 
   async function setup() {
     error = "";
@@ -96,7 +115,7 @@
           The sandbox isn't ready, so agents get no tools: {sb.message}
         {/if}
       </span>
-      <Button variant="ghost" onclick={gotoSecurity}>Change</Button>
+      <Button variant="ghost" onclick={showSandbox}>Change</Button>
     </div>
   {/if}
 
@@ -147,6 +166,8 @@
     you allow it for the agent and in Security and Privacy.
   </p>
 {/if}
+
+<SandboxSection />
 
 <style>
   .unusable .tool-main {

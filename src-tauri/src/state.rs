@@ -483,8 +483,10 @@ impl AppState {
         h
     }
 
+    /// Whether a secret is set, without reading it (cheap: see
+    /// `Secrets::has`).
     pub fn has_secret(&self, key: &str) -> bool {
-        matches!(self.secrets.get(key), Ok(Some(_)))
+        self.secrets.has(key)
     }
 
     /// The run log key from the keychain. With `create`, a new one is made

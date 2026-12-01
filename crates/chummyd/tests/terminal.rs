@@ -297,25 +297,25 @@ fn notes_sent_to_a_paused_run_reach_it_when_it_carries_on() {
     d.expect("Now talking to Asker");
     d.send("the report");
     d.expect("Asker: Which one?");
-    d.send("/interject hurry");
+    d.send("/note hurry");
     d.expect("no Interjections block");
     d.send("/stop");
     d.expect("Stopping");
 
     d.send("/agent noter");
     d.expect("Now talking to Noter");
-    d.send("/interject too early");
+    d.send("/note too early");
     d.expect("Nothing is running or paused");
     d.send("the report");
     d.expect("Noter: Which one?");
     d.send("/pause");
     d.expect("Pausing");
     d.expect("Paused");
-    d.send("/interject");
+    d.send("/note");
     d.expect("Say what to tell the agent");
-    d.send("/interject use the blue one");
+    d.send("/note use the blue one");
     d.expect("Noted. /resume and the agent reads it");
-    d.send("/interject and keep it short");
+    d.send("/note and keep it short");
     d.expect("Noted (2 notes waiting)");
     // The notes are kept with the paused run, across a restart.
     d.quit();

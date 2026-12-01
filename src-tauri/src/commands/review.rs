@@ -147,7 +147,7 @@ pub fn config_changes(file: &LoopFile, overrides: &Overrides) -> Vec<ConfigChang
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_review(state: State<'_, AppState>, token: String) -> CmdResult<ReviewView> {
     let pending = state.lock_reviews();
     let p = pending

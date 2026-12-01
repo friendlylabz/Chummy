@@ -9,7 +9,7 @@ use crate::commands::local::start_engine_for;
 use crate::dialogs;
 use crate::state::AppState;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_presets() -> Vec<Preset> {
     presets()
 }

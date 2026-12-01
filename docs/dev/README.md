@@ -144,6 +144,16 @@ OpenAI-compatible endpoint (127.0.0.1, random bearer token, offline).
 - Adding a command: implement it in `src-tauri/src/commands/`, register it in
   `lib.rs`, list it in `build.rs`, allow it in the relevant capability files,
   and add a typed wrapper in `ui/src/lib/ipc.ts`.
+- **Windows always respond.** A plain `#[tauri::command] fn` runs on the main
+  thread, which draws every window, so it may only do quick in-memory work
+  (setters whose order matters stay there). Anything that reads files, the
+  keychain or another program is `#[tauri::command(async)]` (the status and
+  list commands a window loads with) or `async fn`, and anything that waits
+  on a slow job (sandbox checks, tool set-up, downloads) runs in the
+  background and reports through events. The UI shows *Loading…* or the last
+  known state while it waits, never a frozen window. Windows open on a
+  thread of their own (`open_window`), so a busy async runtime can't hold
+  them up either.
 - Adding a window: add an HTML page in `ui/`, an entry in `vite.config.ts`, a
   variant in `src-tauri/src/windows.rs` and a capability file.
 - Settings schema changes: add a field with a default, or bump `VERSION` and add

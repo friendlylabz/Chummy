@@ -2424,7 +2424,7 @@
           "params": {
             "format": "(The user sent this while you were working. Take it into account from here on.)\n\n_INPUT_"
           },
-          "comment": "Anything you send during the run (pause, add a note, resume; /interject in a channel) joins the conversation here, before Work's next call."
+          "comment": "Anything you send during the run (pause, add a note, resume; /note in a channel) joins the conversation here, before Work's next call."
         },
         {
           "id": "keep_notes",
@@ -2741,7 +2741,7 @@
   "notes": [
     {
       "id": "n1",
-      "text": "Chummy assistant (large)\n\n1. Get ready: your request, the conversation and the folder's top level, with room to spare.\n2. Agent loop: Work plans and does the whole job itself. Each answer with tool calls: what it says is shown, the tools run, the results go back. Long conversations are summarised in full detail.\n3. Planning: for big jobs, the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? An answer without tool calls is the final answer, unless it's empty or steps are unchecked (then it's sent back once). A question for you ends the turn.\n5. If Work or Run tool fails, the model says what went wrong, and that goes in its instructions for the next try ({{last_try}}), 3 tries at most.\n6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the conversation before Work's next call.\n\nDouble-click a function block to see inside.",
+      "text": "Chummy assistant (large)\n\n1. Get ready: your request, the conversation and the folder's top level, with room to spare.\n2. Agent loop: Work plans and does the whole job itself. Each answer with tool calls: what it says is shown, the tools run, the results go back. Long conversations are summarised in full detail.\n3. Planning: for big jobs, the model keeps its own checklist (- [ ] / - [x]) as {{todos}}.\n4. Done? An answer without tool calls is the final answer, unless it's empty or steps are unchecked (then it's sent back once). A question for you ends the turn.\n5. If Work or Run tool fails, the model says what went wrong, and that goes in its instructions for the next try ({{last_try}}), 3 tries at most.\n6. Your notes: pause the run, add a note, resume (or /note in a channel), and it joins the conversation before Work's next call.\n\nDouble-click a function block to see inside.",
       "position": {
         "x": 0.0,
         "y": 450.0

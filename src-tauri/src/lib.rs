@@ -89,6 +89,7 @@ pub fn run() {
             let locked = state.secrets.locked();
             app.manage(state);
             commands::tools::refresh_builtins(&handle);
+            commands::local::detect_hardware_soon();
             // Container and OpenShell are checked at start-up; until a check
             // passes, no tools are offered.
             commands::sandbox::check_soon(&handle);

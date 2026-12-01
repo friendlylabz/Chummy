@@ -11,6 +11,20 @@ release will say.
 
 ## Unreleased
 
+- **Settings opens without a lag.** Settings no longer waits on slow work
+  on the thread that draws every window: the status and list commands it
+  loads with (sandbox, tools, local engine, keychain checks…) run in the
+  background, Chummy remembers which keys are set instead of asking the
+  keychain each time, the hardware is looked at once at start-up, and
+  windows open on their own thread so busy background work can't hold
+  them up. Parts that are still loading say so.
+- **`/note`** replaces `/interject` in channels: `/note <note>` tells an
+  agent something during its run, or while it's paused. **Breaking:**
+  `/interject` is gone. Saved copies of the built-in assistants are
+  upgraded.
+- **The sandbox moved to Settings → Tools** (from Security and Privacy),
+  below the installed tools. Security and Privacy links to it.
+
 ## v0.1.9
 
 - **Tell an agent something mid-run.** Pause a chat run, click **Add a
