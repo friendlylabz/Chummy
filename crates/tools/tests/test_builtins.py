@@ -373,6 +373,7 @@ class Web(Workspace):
 
 
 @unittest.skipIf(os.name == "nt", "needs sh")
+@unittest.skipUnless(importlib.util.find_spec("bs4"), "needs beautifulsoup4 (fetch_page's package; CI installs it)")
 class FetchPage(Workspace):
     """fetch_page with Chummy's side of chummy.http faked."""
 
