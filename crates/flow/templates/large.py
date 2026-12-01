@@ -87,7 +87,7 @@ LARGE.update({
         "(then it's sent back once). A question for you ends the turn.\n"
         "5. If Work or Run tool fails, the model says what went wrong, and that goes in its instructions for the "
         "next try ({{last_try}}), 3 tries at most.\n"
-        "6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the "
+        "6. Your notes: pause the run, add a note, resume (or /note in a channel), and it joins the "
         "conversation before Work's next call.\n\n"
         "Double-click a function block to see inside."
     ),

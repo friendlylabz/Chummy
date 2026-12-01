@@ -47,6 +47,8 @@
 
   const fromHash = (h: string): Section | null => {
     let id = h.replace(/^#/, "").split(":")[0];
+    // The sandbox was in Security and Privacy before.
+    if (h.replace(/^#/, "") === "security:sandbox") id = "tools";
     // The section was called Permissions before.
     if (id === "permissions") id = "security";
     return sections.some((x) => x.id === id) ? (id as Section) : null;
@@ -58,6 +60,11 @@
   };
   let active = $state<Section>(fromHash(location.hash) ?? "models");
   let logsStart = $state<"export" | "import" | null>(logsAction(location.hash));
+  /** `tools:sandbox` opens Tools at the sandbox section. */
+  const toolsAction = (h: string) => (/^#?(tools|security):sandbox$/.test(h) ? "sandbox" : null);
+  let toolsFocus = $state<"sandbox" | null>(toolsAction(location.hash));
+  /** Re-mounts the Tools pane to scroll to the sandbox again. */
+  let toolsKey = $state(0);
   /** Re-mounts the Logs pane when asked to open a dialog again. */
   let logsKey = $state(0);
   let modelsView = $state<"list" | "pick" | "form" | "local">("list");
@@ -81,15 +88,17 @@
       if (s) {
         logsStart = logsAction(section);
         logsKey++;
-        go(s);
+        go(s, "list", toolsAction(section));
       }
     });
     info = await commands.appInfo();
   });
 
-  function go(section: Section, view: typeof modelsView = "list") {
+  function go(section: Section, view: typeof modelsView = "list", focus: "sandbox" | null = null) {
     active = section;
     modelsView = view;
+    toolsFocus = focus;
+    if (focus) toolsKey++;
   }
 </script>
 
@@ -120,11 +129,13 @@
       {:else if active === "agents"}
         <AgentsPane gotoModels={() => go("models", "pick")} gotoTools={() => go("tools")} gotoSecurity={() => go("security")} />
       {:else if active === "tools"}
-        <ToolsPane gotoSecurity={() => go("security")} gotoAgents={() => go("agents")} />
+        {#key toolsKey}
+          <ToolsPane gotoSecurity={() => go("security")} gotoAgents={() => go("agents")} focus={toolsFocus} />
+        {/key}
       {:else if active === "channels"}
         <ChannelsPane gotoAgents={() => go("agents")} />
       {:else if active === "security"}
-        <SecurityPane gotoTools={() => go("tools")} />
+        <SecurityPane gotoSandbox={() => go("tools", "list", "sandbox")} />
       {:else if active === "general"}
         <h1>General</h1>
         <p class="pane-sub">Closing Chummy, notifications and scheduled jobs.</p>

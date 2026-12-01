@@ -62,23 +62,29 @@ pub fn settings_view(state: &AppState, s: &Settings) -> SettingsView {
 }
 
 /// Whether a model, a loop and an agent are configured. Chat needs an agent.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn setup_status(state: State<'_, AppState>) -> SetupStatus {
     state.setup_status()
 }
 
-/// Opens (or focuses) a secondary window. Async on purpose: creating windows
-/// from a synchronous command can deadlock on Windows.
+/// Opens (or focuses) a secondary window, on a thread of its own: not the
+/// main thread (creating a window from a command running there can deadlock
+/// on Windows), and not the async runtime, so the window opens at once even
+/// while background work (sandbox checks, runs, tool set-up) keeps the
+/// runtime busy.
 #[tauri::command]
-pub async fn open_window(
-    app: AppHandle,
-    window: AppWindow,
-    section: Option<String>,
-) -> CmdResult<()> {
-    windows::open(&app, window, section.as_deref()).map_err(err)
+pub fn open_window(app: AppHandle, window: AppWindow, section: Option<String>) {
+    std::thread::spawn(move || {
+        if let Err(e) = windows::open(&app, window, section.as_deref()) {
+            chummy_log::system::warn(
+                "app",
+                format!("The {} window couldn't open: {e}", window.label()),
+            );
+        }
+    });
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_settings(state: State<'_, AppState>) -> SettingsView {
     settings_view(&state, &state.settings())
 }
@@ -103,7 +109,7 @@ pub struct AppInfo {
     pub recovery: Option<Recovery>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
     use tauri::Manager;
     let default = app.path().app_local_data_dir().ok();

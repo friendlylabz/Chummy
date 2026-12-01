@@ -20,24 +20,24 @@ fn changed(app: &AppHandle, state: &AppState) {
     state.broadcast_setup(app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn block_catalog() -> Vec<BlockInfo> {
     catalog()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn loop_templates() -> Vec<Template> {
     templates()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_loops(state: State<'_, AppState>) -> Vec<LoopSummary> {
     state.loops()
 }
 
 /// Opens a loop for the editor. Loops that aren't trusted are refused: they
 /// get a review first (see `review_library_loop`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_loop(state: State<'_, AppState>, id: String) -> CmdResult<LoopFile> {
     state.trusted_loop(&id)
 }

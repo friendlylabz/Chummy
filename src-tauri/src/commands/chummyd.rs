@@ -140,7 +140,7 @@ fn jobs_here(state: &AppState) -> Vec<chummy_scheduler::Job> {
         .unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chummyd_sources(state: State<'_, AppState>) -> Sources {
     let s = state.settings();
     let loops = state.loops();

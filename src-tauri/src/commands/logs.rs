@@ -85,7 +85,7 @@ pub async fn read_run_log(state: State<'_, AppState>, run_id: String) -> CmdResu
 }
 
 /// Days with a system log, newest first.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn system_log_days() -> Vec<String> {
     syslog::global().map(|l| l.days()).unwrap_or_default()
 }
@@ -144,7 +144,7 @@ pub struct LogKeyStatus {
     pub error: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn log_key_status(state: State<'_, AppState>) -> LogKeyStatus {
     match state.log_key(false) {
         Ok(k) => LogKeyStatus {

@@ -83,6 +83,25 @@ PyPI). The list shows each tool, whether it can go online, whether it's
 agent in **Agents**. Tools the current sandbox can't run are greyed out
 with the reason.
 
+**Sandbox** (at the bottom of Tools) is where tool calls run: **Native** (built in, WebAssembly, the
+default), **Container** (Docker or Podman, using the image you approve,
+in locked-down containers whose only writable folder is the agent's) or
+**NVIDIA OpenShell**. For Container, **Persistence** decides how long a
+container lives:
+
+- **Don't persist** (the default): a fresh container for every tool call.
+  Nothing is kept between calls except what tools write in the folder.
+- **Persist within run**: one container for each run, shared by its tool
+  calls and removed when the run ends (also when it's paused or stopped).
+- **Persist while app is running**: one container for each agent's folder,
+  shared by all its runs and removed when Chummy quits.
+
+With either kept container, programs' settings and what they install for
+you go in `.chummy-home` in the agent's folder (git ignores it), so they
+stay between calls, and `/tmp` lasts as long as the container. Anything a
+call starts still stops when the call ends. See
+[Security and threat model → Sandboxes](../dev/security.md#sandboxes-where-tools-run).
+
 ## Channels
 
 Talk to an agent from outside Chummy (your phone, say) while Chummy runs.
@@ -124,7 +143,7 @@ delete it (the rooms stay, but nobody can reach the agent through them).
 In a room, a message starts a run of the agent's loop (shown in the
 sessions panel, and in the agent's chats as a chat with that person);
 replying to a question answers it; `/help` lists the commands (`/stop`,
-`/pause`, `/interject`, `/resume`, `/new`, `/status`, `/jobs`, `/run`…). The connection
+`/pause`, `/note`, `/resume`, `/new`, `/status`, `/jobs`, `/run`…). The connection
 to the homeserver is Chummy's own, like model connections, so the Internet
 permission doesn't apply to it.
 
@@ -205,23 +224,7 @@ typing `/` lists the bot's commands (`/new`, `/status`, `/stop`…), and
 - **Internet access** and **Tools**: the app-wide switches (off by
   default).
 - **Ask before tools go online** (on by default).
-- **Sandbox**: where tool calls run. **Native** (built in, WebAssembly, the
-  default), **Container** (Docker or Podman, using the image you approve,
-  in locked-down containers whose only writable folder is the agent's) or
-  **NVIDIA OpenShell**. For Container, **Persistence** decides how long a
-  container lives:
-  - **Don't persist** (the default): a fresh container for every tool call.
-    Nothing is kept between calls except what tools write in the folder.
-  - **Persist within run**: one container for each run, shared by its tool
-    calls and removed when the run ends (also when it's paused or stopped).
-  - **Persist while app is running**: one container for each agent's folder,
-    shared by all its runs and removed when Chummy quits.
-
-  With either kept container, programs' settings and what they install for
-  you go in `.chummy-home` in the agent's folder (git ignores it), so they
-  stay between calls, and `/tmp` lasts as long as the container. Anything a
-  call starts still stops when the call ends. See
-  [Security and threat model → Sandboxes](../dev/security.md#sandboxes-where-tools-run).
+- Where tools run (the sandbox) is in **Tools**.
 - **Secrets**: how API keys, channel tokens, the run log key and the keys
   of paused runs and trusted loops are kept. **Keychain Access** is one of:
   - **Master key in keychain** (the default for a new Chummy folder): one

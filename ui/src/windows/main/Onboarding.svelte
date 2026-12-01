@@ -88,8 +88,8 @@
       <div class="text">
         <h2>Security and Privacy</h2>
         <p>
-          Switch tools and internet access on for the whole app, and choose where tools run.
-          <span class="now">Now: tools {perms.tools ? "on" : "off"}, internet {perms.network ? "on" : "off"}, sandbox {sandboxName}.</span>
+          Switch tools and internet access on for the whole app.
+          <span class="now">Now: tools {perms.tools ? "on" : "off"}, internet {perms.network ? "on" : "off"}.</span>
         </p>
       </div>
       <Button variant="ghost" onclick={() => commands.openWindow("settings", "security")}>Open</Button>
@@ -99,8 +99,9 @@
       <div class="text">
         <h2>Tools</h2>
         <p>
-          Set up the tools agents can call: reading and editing files, searching, commands, the web. Then switch on
-          the ones each agent needs, in its settings.
+          Set up the tools agents can call: reading and editing files, searching, commands, the web, and choose
+          where they run. Then switch on the ones each agent needs, in its settings.
+          <span class="now">Now: sandbox {sandboxName}.</span>
         </p>
       </div>
       <Button variant="ghost" onclick={() => commands.openWindow("settings", "tools")}>Open</Button>

@@ -683,7 +683,7 @@ async fn container_without_an_image_explains() {
     )
     .await
     .unwrap_err();
-    assert!(err.to_string().contains("Security and Privacy"), "{err}");
+    assert!(err.to_string().contains("Tools → Sandbox"), "{err}");
 }
 
 // ------------------------------------------------------------- openshell

@@ -156,7 +156,7 @@ pub struct AgentLoopConfig {
     pub missing: Vec<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agent_loop_config(
     state: State<'_, AppState>,
     agent_id: String,
@@ -384,7 +384,7 @@ pub struct UsageView {
 }
 
 /// Every model connection's token use today.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn usage_today(state: State<'_, AppState>) -> Vec<UsageView> {
     let s = state.settings();
     let today = state.session.usage.all_today();

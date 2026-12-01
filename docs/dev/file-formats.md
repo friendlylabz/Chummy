@@ -414,7 +414,7 @@ only ever run in the WebAssembly sandbox.
 
 A loop with an **Interjections** block (`interject`) can be told things while
 it runs: the person sends a note (in the app: **Note** beside Pause, or
-**Add a note** on a paused run; in a channel: `/interject <note>`), and the
+**Add a note** on a paused run; in a channel: `/note <note>`), and the
 next time the exchange passes through the block, the notes waiting are added
 to it as user messages, oldest first. A paused run keeps its notes, sealed
 with it, so the usual way is: pause, add a note, resume. Notes the run never
@@ -774,7 +774,7 @@ explained to the model so it can try again.
 
 ### The sandbox
 
-Tool calls run in the sandbox chosen in Security and Privacy: Native (below,
+Tool calls run in the sandbox chosen in Settings → Tools: Native (below,
 the default), Container or OpenShell. Each one gives the tool the same view
 (the workspace, the tool, Chummy's runner, no network of its own); see
 [Security and threat model → Sandboxes](security.md#sandboxes-where-tools-run). Inside a sandbox that copies the workspace

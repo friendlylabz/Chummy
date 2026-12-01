@@ -9,7 +9,7 @@ use super::CmdResult;
 use crate::events;
 use crate::state::AppState;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn secrets_status(state: State<'_, AppState>) -> Status {
     state.secrets.status()
 }

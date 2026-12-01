@@ -112,7 +112,7 @@ SMALL.update({
         "4. Done? Empty answers and unchecked steps are sent back; then a check of the answer sends it back if "
         "something's wrong (twice at most). A question for you ends the turn.\n"
         "5. Light context: short results and summaries, and room is made at 60% of the context.\n"
-        "6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the "
+        "6. Your notes: pause the run, add a note, resume (or /note in a channel), and it joins the "
         "conversation before the next step is decided.\n\n"
         "Double-click a function block to see inside."
     ),

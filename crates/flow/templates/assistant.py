@@ -624,7 +624,7 @@ def agent_fn(t=None):
         b("start", "exchange", "Start the exchange", 260, 0, {"system": t["system"], "roles": ["user"]},
           "The instructions (filled in fresh at every call), then your message."),
         b("notes", "interject", "Your notes", 560, 0, {"format": INTERJECTION},
-          "Anything you send during the run (pause, add a note, resume; /interject in a channel) joins the "
+          "Anything you send during the run (pause, add a note, resume; /note in a channel) joins the "
           "conversation here, before "
           + ("the next step is decided." if steer else "Work's next call.")),
         b("keep_notes", "function", "Keep your notes", 860, -250, {"function": "keep_notes"},
@@ -728,7 +728,7 @@ def assistant(t=None):
                  "unchecked (then it's sent back, twice at most). A question for you ends the turn.\n"
                  "5. If Work or Run tool fails, the model says what went wrong (in the chat) and the loop "
                  "tries again from the start, 3 times at most.\n"
-                 "6. Your notes: pause the run, add a note, resume (or /interject in a channel), and it joins the "
+                 "6. Your notes: pause the run, add a note, resume (or /note in a channel), and it joins the "
                  "conversation before the next step.\n\n"
                  "Double-click a function block to see inside.", 460, 300),
         ],

@@ -264,7 +264,7 @@ chat. If the agent asked you something, your next message is the answer.
 |---|---|
 | `/stop` | stops the run going on |
 | `/pause`, `/resume` | pauses it; carries it on where it stopped |
-| `/interject <note>` | tells the agent something during its run, or while it's paused (it reads it at its next step); with an agent whose loop has an Interjections block, as the Chummy assistants do |
+| `/note <note>` | tells the agent something during its run, or while it's paused (it reads it at its next step); with an agent whose loop has an Interjections block, as the Chummy assistants do |
 | `/discard` | throws away the paused run |
 | `/new` | starts a fresh conversation |
 | `/status` | what's running, paused or waiting |

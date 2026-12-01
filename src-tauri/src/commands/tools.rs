@@ -73,7 +73,7 @@ pub enum ToolsProgress {
     Failed { error: String },
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tools_status(state: State<'_, AppState>) -> ToolsStatus {
     status(&state)
 }

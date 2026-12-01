@@ -1,4 +1,4 @@
-//! The sandbox tools run in (Security and Privacy → Sandbox).
+//! The sandbox tools run in (Tools → Sandbox).
 //!
 //! One sandbox for the whole app, Native by default. Everything that
 //! changes what runs tools asks natively, from here:
@@ -110,7 +110,7 @@ fn log_health(h: &Health) {
     );
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sandbox_status(state: State<'_, AppState>) -> SandboxStatus {
     status(&state)
 }

@@ -2,7 +2,7 @@
 //! containers.
 //!
 //! Chummy never installs Docker or Podman and never downloads an image on
-//! its own: the user picks an image and gets it in Security and Privacy,
+//! its own: the user picks an image and gets it in Settings → Tools → Sandbox,
 //! which records the image's ID. Containers run that exact ID (`--pull
 //! never`), so a tag that changes later can't swap in a different image
 //! unseen.
@@ -210,7 +210,7 @@ impl ContainerSandbox {
     fn image_id(&self) -> Result<&str, String> {
         self.opts.approved_id.as_deref().ok_or_else(|| {
             format!(
-                "No image approved yet: download “{}” or use a copy on this computer (Security and Privacy → Sandbox).",
+                "No image approved yet: download “{}” or use a copy on this computer (Tools → Sandbox).",
                 self.opts.image
             )
         })
@@ -1098,6 +1098,6 @@ mod tests {
     #[test]
     fn calls_without_an_image_explain() {
         let s = ContainerSandbox::new(ContainerOptions::default(), ToolPaths::new("/x")).unwrap();
-        assert!(s.image_id().unwrap_err().contains("Security and Privacy"));
+        assert!(s.image_id().unwrap_err().contains("Tools → Sandbox"));
     }
 }

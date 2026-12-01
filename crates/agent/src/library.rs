@@ -68,6 +68,11 @@ const RETIRED: &[&str] = &[
     "d8f766b1476a3179e5497d70db84317c0ae5d10b59ac333dc7cdc9605812ebcb",
     "c93bb192d9e232cfc2a3164ef0f13b76c54be53d38b35884346fc6e1863adcd4",
     "97c12d1eac8fccdca9845b81bb93990c078e3771dd83b2d52607557e276c1e34",
+    // v0.1.9, before /interject became /note in their comments (small,
+    // medium, large).
+    "c1f98770305e89bb6c5884aafdb9d267088c36bba236a28f22355b3e95ad060b",
+    "cfc1fcb31f94e94254296f8ffb6815a63dbc5e37dc36b381bdd3d36063d1d89a",
+    "cd5512bb5ae03d92860dd83ee7172d58d92d3493abb2188dc28c84aa2ecf2de3",
 ];
 
 /// Built-in loops that were renamed or folded into another: the old name,

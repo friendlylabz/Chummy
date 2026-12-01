@@ -22,6 +22,14 @@ fn hardware() -> &'static Hardware {
     HW.get_or_init(Hardware::detect)
 }
 
+/// Looks at the hardware in the background at start-up (it runs
+/// `nvidia-smi`, which can take seconds), so Settings doesn't wait for it.
+pub fn detect_hardware_soon() {
+    std::thread::spawn(|| {
+        hardware();
+    });
+}
+
 fn hub(state: &AppState) -> Hub {
     Hub::new(state.secrets.get(HF_TOKEN_KEY).ok().flatten())
 }
@@ -40,7 +48,7 @@ pub struct LocalStatus {
     pub device: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn local_status(state: State<'_, AppState>) -> LocalStatus {
     let hw = hardware().clone();
     LocalStatus {
@@ -382,7 +390,7 @@ pub async fn stop_engine(app: AppHandle, state: State<'_, AppState>) -> CmdResul
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn engine_log(state: State<'_, AppState>) -> Vec<String> {
     state.engine.log_tail()
 }

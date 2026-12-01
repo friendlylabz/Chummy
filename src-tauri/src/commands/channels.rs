@@ -20,7 +20,7 @@ use crate::state::AppState;
 use chummy_channel::{Input, Invite, KindInfo, Person};
 
 /// Every kind of channel, for the form.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn channel_kinds() -> Vec<KindInfo> {
     chummy_channel::kind::info()
 }
@@ -44,7 +44,7 @@ pub struct ChannelView {
     pub live: Live,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_channels(state: State<'_, AppState>) -> Vec<ChannelView> {
     let live = state.channels.get().map(|c| c.live()).unwrap_or_default();
     let s = state.settings();

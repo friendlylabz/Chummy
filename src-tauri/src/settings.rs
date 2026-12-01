@@ -161,7 +161,7 @@ pub struct Settings {
     pub local: LocalSettings,
     pub general: General,
     pub logging: Logging,
-    /// Where tool calls run (Security and Privacy → Sandbox).
+    /// Where tool calls run (Tools → Sandbox).
     pub sandbox: chummy_tools::SandboxSettings,
     /// Outside channels agents can be talked to through (Settings →
     /// Channels). Their passwords and logins are in the keychain. One

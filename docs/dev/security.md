@@ -78,8 +78,8 @@ to this file.
 Chummy's loops, model calls and permission checks always run in Chummy
 itself. The one piece of user-defined code a loop can start is a **tool call**,
 and the sandbox decides where that runs. There's one sandbox for the whole
-app, chosen in **Settings → Security and Privacy → Sandbox**. The default is
-**Native**.
+app, chosen in **Settings → Tools → Sandbox** (it was in Security and Privacy
+until v0.1.9). The default is **Native**.
 
 | Sandbox | What runs a tool call | Real programs | Needs |
 |---|---|---|---|
@@ -833,7 +833,7 @@ must never come from anywhere but Chummy itself.
   way (a new key replaces the old one), and taking the run to resume and
   adding a note hold one lock, so a note can't bring back a run that was
   taken or discarded. Notes come only from the person: the main window,
-  or someone a channel lets talk to the agent (`/interject`). The loop
+  or someone a channel lets talk to the agent (`/note`). The loop
   review counts them as the user's text, and they reach the model as user
   messages only through an Interjections block.
 - There is no import or export of paused runs, and windows never see the
