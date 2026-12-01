@@ -48,7 +48,7 @@ use crate::generation::GenerationOverrides;
 use crate::log::{LOG_VALUE_CHARS, ModelLog, PortLog, StepLog, StepStatus, logged, now_ms};
 use crate::prompted;
 use crate::text::{
-    Memory, fill_template, split, strip_thinking, thinking, truncate, valid_memory_key,
+    Memory, cut_result, fill_template, split, strip_thinking, thinking, valid_memory_key,
 };
 use crate::validate::{Analysis, Severity, analyze};
 
@@ -354,14 +354,18 @@ pub trait Host: Send + Sync {
     fn agent_allows(&self, _tool: &str) -> bool {
         true
     }
-    /// Runs a tool. `Err` means it couldn't run at all.
-    /// Runs a tool. `network`: the calling block's internet switch (the host
-    /// resolves inherit with the agent's switch, and applies the app's).
+    /// Runs a tool. `Err` means it couldn't run at all. `network`: the
+    /// calling block's internet switch (the host resolves inherit with the
+    /// agent's switch, and applies the app's). `limit`: the most characters
+    /// of the result the model will see; the host tells the tool, so tools
+    /// that read in pieces (read_file, search_files…) make each piece fit
+    /// and point to the next one, instead of being cut.
     fn run_tool(
         &self,
         name: &str,
         arguments: Json,
         network: Switch,
+        limit: usize,
     ) -> impl Future<Output = Result<ToolOutput, String>> + Send;
     fn read_file(&self, path: &str) -> Result<String, String>;
     fn write_file(&self, path: &str, content: &str, append: bool) -> Result<(), String>;
@@ -1622,9 +1626,12 @@ impl<'a, H: Host> Runner<'a, H> {
                     } else {
                         // From here the block can't simply run again.
                         self.acted = true;
-                        let fut =
-                            self.host
-                                .run_tool(&call.name, call.arguments.clone(), call.network);
+                        let fut = self.host.run_tool(
+                            &call.name,
+                            call.arguments.clone(),
+                            call.network,
+                            result_cap(p.max_result_chars, ctx_window),
+                        );
                         tokio::select! {
                             r = fut => r,
                             _ = cancelled(self.cancel) => return Err(Stop::Cancelled.into()),
@@ -1640,7 +1647,7 @@ impl<'a, H: Host> Runner<'a, H> {
                     if out.is_error && p.on_error == OnToolError::Fail {
                         return Err(BlockErr::Failed(format!("{}: {}", call.name, out.text)));
                     }
-                    let text = truncate(&out.text, result_cap(p.max_result_chars, ctx_window));
+                    let text = cut_result(&out.text, result_cap(p.max_result_chars, ctx_window));
                     self.usage.tokens_added += 4 + crate::text::estimate_tokens(&text);
                     on_event(Event::ToolResult {
                         block: path.clone(),
@@ -2849,6 +2856,7 @@ mod tests {
             name: &str,
             arguments: Json,
             online: Switch,
+            _limit: usize,
         ) -> Result<ToolOutput, String> {
             self.online_runs.lock().unwrap().push(online);
             self.tool_runs
@@ -4216,8 +4224,14 @@ mod tests {
             fn agent_allows(&self, _: &str) -> bool {
                 self.agent_echo
             }
-            async fn run_tool(&self, n: &str, a: Json, s: Switch) -> Result<ToolOutput, String> {
-                self.fake.run_tool(n, a, s).await
+            async fn run_tool(
+                &self,
+                n: &str,
+                a: Json,
+                s: Switch,
+                l: usize,
+            ) -> Result<ToolOutput, String> {
+                self.fake.run_tool(n, a, s, l).await
             }
             fn read_file(&self, p: &str) -> Result<String, String> {
                 self.fake.read_file(p)

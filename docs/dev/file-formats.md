@@ -347,7 +347,7 @@ Ports are written `name: kind`.
 | `history` | Conversation | none | `out: text` | `max_messages` (10): recent messages, formatted `User: …` / `Assistant: …`. |
 | `fixed` | Fixed text | none | `out: text` | `text` (""). |
 | `llm` | Ask the model | `in: any` | `out: text` (Answer), `tool: exchange` (Tool call, only with tools and `tool_mode` not `off`), `reasoning: text`, `error: text`, `failed_exchange: exchange` | `prompt` ("_INPUT_"), `system` (""), `model` (unset = the agent's model; otherwise a model connection id), `temperature` (unset = the model connection's setting; 0–2), `max_tokens` (unset = the model connection's longest answer, 1,024 unless changed in Settings → Models; 1–32,768), `generation` (unset = all inherited; reasoning effort, sampling, penalties, seed and stop sequences; see the note on model settings under Tool switches), `tools` ("inherit"; see Tool switches), `tool_mode` ("native", "prompted" or "off"), `network` ("inherit"), `on_limit` ("ask", "wait" or "stop"), `tool_choice` ("auto" or "required"), `on_bad_call` ("retry", "fail" or "answer"), `retries` (2; 0–5), `reminder` (""; exchange input only: a note sent last, as a user message, for this call only and never kept in the exchange; `{{name}}` reads memory; empty after filling sends nothing). `_TOOLS_` in the prompt or system message lists the block's tools; `{{name}}` includes memory. Text input: `_INPUT_` in the prompt is replaced by it (or it's added after the prompt). Exchange input: the exchange is continued; a non-empty `system` replaces its system message for this call. `<think>…</think>` sections are moved from the answer to Reasoning. |
-| `run_tool` | Run tool | `in: exchange` | `out: exchange`, `error: text`, `failed_exchange: exchange` | `max_result_chars` (50000), `on_error` ("tell_model" or "fail"), `confirm` (false). Runs the pending tool calls at the end of the exchange and adds their results. Longer results are cut, and so are results over about half the model's context (at least 12,000 characters). With `confirm`, each call waits for the user to allow it (see *Asking the user*). |
+| `run_tool` | Run tool | `in: exchange` | `out: exchange`, `error: text`, `failed_exchange: exchange` | `max_result_chars` (50000), `on_error` ("tell_model" or "fail"), `confirm` (false). Runs the pending tool calls at the end of the exchange and adds their results. The limit is the smaller of `max_result_chars` and about half the model's context (at least 12,000 characters); tools are told it (`chummy.RESULT_LIMIT`), and a longer result is cut in the middle, keeping its start and end. With `confirm`, each call waits for the user to allow it (see *Asking the user*). |
 | `ask_user` | Ask me | `in: any` | `out: text`, `error: text` | `prompt` ("_INPUT_"; `_INPUT_` is replaced by the input, or the input is added after it), `timeout_minutes` (0 = wait as long as it takes; at most 10080), `default_answer` (""). Asks the user and sends the answer on. If the wait times out, `default_answer` is used, or the run stops if it's empty. |
 | `exchange` | Start exchange | `in: any` | `out: exchange` | `system` (""), `roles` (["user"]). Text becomes one message with the first role; a list becomes one message per item, with the roles in turn. |
 | `augment` | Add to exchange | `exchange: exchange`, `in: any` | `out: exchange` | `role` ("user"), `format` ("_INPUT_"). Adds the text as a message (`_INPUT_` replaced by it); a list adds one message per item. |
@@ -370,7 +370,7 @@ Ports are written `name: kind`.
 | `remember` | Remember first | `in: any` | `out: any` | none. Keeps the first value and sends it on every later activation. |
 | `for_each` | For each | `in: list` | `out: text` | `limit` (0 = all). Sends each item separately, at most `limit` of them. |
 | `separate` | Pick items | `in: list` | `out1` … `outN: text` | `outputs` (2; 1–10): item *i* goes out of `outi`. |
-| `read_file` | Read file | `path: text` | `out: text`, `error: text` | none. Reads a file in the agent's workspace (up to 1 MB). |
+| `read_file` | Reads a text file, numbered lines, in chunks: `line_number` (where to start, default 1) and `max_lines` (default 1000, at most 5000). Long lines are cut at 2,000 characters and a part is at most 40,000 characters, or less to fit what the calling step shows the model; the first and last lines of the result say which `line_number` reads on. | no |
 | `write_file` | Write file | `path: text`, `content: text` | `out: text` (the path), `error: text` | `append` (false). Creates folders as needed. |
 | `list_files` | List files | `path: text` | `out: list`, `error: text` | none. Folder names end with `/`. Use `.` for the workspace itself. |
 | `output` | Add to chat output | `in: text` | none | none. Adds its input to the run's response in the chat; the run carries on. |
@@ -757,8 +757,10 @@ traceback. What the tool prints goes to its log (the first 64 KB are kept),
 not to the model. Tool functions must be ordinary functions, not `async`,
 and must return rather than call `sys.exit()`.
 
-The model's arguments are checked against the parameters before the call:
-numbers and true/false written as text are converted, `null` for an
+The model's arguments are checked against the parameters before the call.
+Arguments that aren't quite JSON because of a stray backslash (a regular
+expression like `"\d+\.py"`, which JSON wants as `"\\d+"`) are read with
+that backslash kept as written; numbers and true/false written as text are converted, `null` for an
 optional parameter means its default, and anything else that doesn't fit is
 explained to the model so it can try again.
 
@@ -769,6 +771,8 @@ explained to the model so it can try again.
 | `@chummy.tool` | Marks the function the model calls. |
 | `chummy.ToolError` | An error message for the model. |
 | `chummy.workspace_path(p)` | Turns a path the model gave into one inside the workspace; refuses absolute paths and `..`. |
+| `chummy.RESULT_LIMIT` | The most characters of the result the model will see (the Run tool block's limit), or `None`. Longer results are cut in the middle. |
+| `chummy.room(most)` | `most`, or less to fit `RESULT_LIMIT` with a little to spare. Tools that return part of something (lines, matches, a page) fill at most this and say how to get the next part. |
 | `chummy.WORKSPACE` | Where the workspace is (`/workspace`, or the copy's folder in OpenShell); also the current folder. |
 | `chummy.http.get(url, headers=None)`, `chummy.http.post(url, data=None, json=None, headers=None)` | Web requests made by the app on the tool's behalf. Return a `Response` with `status`, `url`, `headers`, `text`, `ok`, `json()`, `raise_for_status()`. |
 
@@ -842,17 +846,17 @@ update, tools are reinstalled). Installs run one at a time.
 
 | Tool | What it does | Internet |
 |------|--------------|----------|
-| `read_file` | Reads a text file, numbered lines, in chunks: `line_number` (where to start, default 1) and `max_lines` (default 1000, at most 5000). Long lines are cut at 2,000 characters and a call returns at most 40,000; the result says how to read on. | no |
+| `read_file` | Reads a text file, numbered lines, in chunks: `line_number` (where to start, default 1) and `max_lines` (default 1000, at most 5000). Long lines are cut at 2,000 characters and a part is at most 40,000 characters, or less to fit what the calling step shows the model; the first and last lines of the result say which `line_number` reads on. | no |
 | `write_file` | Creates or replaces a whole file (or appends with `append`). Says how many lines it wrote and what it replaced. | no |
-| `edit_file` | Changes part of a file: replaces `old_text`, copied exactly from the file, with `new_text`, like Claude Code's Edit tool. `old_text` must match once (or set `replace_all`); otherwise the error lists where it matched or the closest line. Forgives `read_file`'s line-number prefixes and trailing spaces, keeps Windows line endings, and shows the changed lines afterwards. | no |
+| `edit_file` | Changes part of a UTF-8 text file: replaces `old_text`, copied exactly from the file, with `new_text`, like Claude Code's Edit tool. `old_text` must match once (or set `replace_all`); otherwise the error lists where it matched or the closest line. Forgives `read_file`'s line-number prefixes and trailing spaces, keeps Windows line endings, and shows the changed lines afterwards. | no |
 | `list_files` | Lists a workspace folder. | no |
-| `search_files` | Searches files' contents, like grep: plain text or a `regex`, `file_glob` (e.g. `*.py`), `ignore_case`, `context_lines`, `max_results` (default 200; at most 30,000 characters). Answers `file:line: text`. Skips `.git`, `node_modules`, build folders, hidden files and files over 2 MB. | no |
-| `find_files` | Finds files by name with a glob (`*.md`, `src/**/*.ts`), newest first, up to 1,000. | no |
+| `search_files` | Searches files' contents, like grep: plain text or a `regex`, `file_glob` (`*.py`, `*.{ts,svelte}`, `docs/**/*.md`, several split by commas), `ignore_case`, `context_lines`, `max_results` (default 200), `files_only` (just the files and their counts). Answers `file:line: text`, up to 30,000 characters (less to fit), with a count of what wasn't shown. Forgives mix-ups and says so: plain text that finds nothing but looks like a regular expression is searched as one, an invalid regular expression is searched as text, and grep's `\|` and `/…/` work. Skips `.git`, `node_modules`, build folders, hidden folders, binary files and files over 2 MB. | no |
+| `find_files` | Finds files by name with a glob (`*.md`, `src/**/*.ts`, `*.{ts,svelte}`), newest first, up to 1,000; skips the same folders as `search_files`. | no |
 | `run_command` | **Potentially unsafe.** Runs a shell-style command line in the workspace (see below). Its `curl` and `wget` go through `chummy.http`. | yes (off until switched on) |
-| `run_shell` | **Potentially unsafe.** Runs a real `sh -c` command in the workspace, with whatever programs the sandbox has. `needs = ["programs", "direct-network"]`: Container or OpenShell only. Output is cut to 30,000 characters and ends with the exit code; 110-second limit; no host environment. With its Internet switch on, its programs get the container engine's ordinary network (Container only; OpenShell keeps them offline). | yes (off until switched on) |
+| `run_shell` | **Potentially unsafe.** Runs a real `sh -c` command in the workspace, with whatever programs the sandbox has. `needs = ["programs", "direct-network"]`: Container or OpenShell only. Output is cut in the middle to 30,000 characters (less to fit what the model sees) and ends with the exit code; 110-second limit; no host environment. With its Internet switch on, its programs get the container engine's ordinary network (Container only; OpenShell keeps them offline). | yes (off until switched on) |
 | `calculator` | Works out arithmetic exactly (no `eval`). | no |
 | `current_time` | Today's date and the time, in any time zone (uses `tzdata`). | no |
-| `fetch_page` | Gets the readable text of a web page (uses `beautifulsoup4`). | yes |
+| `fetch_page` | Gets the readable text of a web page (uses `beautifulsoup4`), a part at a time: `max_chars` (default 20,000, less to fit) and `start`; says which `start` reads on. Refuses images and other files that aren't text. | yes |
 
 #### `run_command`
 
@@ -897,7 +901,7 @@ workspace, with no network of its own:
   can't install anything, and `ln` is refused (a link could point outside).
 - **Paths** stay inside the workspace; anything else is refused. `rm -r` on
   the workspace itself is refused.
-- **Result:** the output (stdout and stderr), cut to 30,000 characters
+- **Result:** the output (stdout and stderr), cut to 30,000 characters or what the model sees
   (beginning and end kept), then `[exit code N]`.
 
 It is marked `risky`: inside the workspace, one command can delete or change

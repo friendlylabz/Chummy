@@ -9,6 +9,7 @@ temporary folder, so the tools' behaviour can be checked quickly.
 
 import importlib.util
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -58,21 +59,46 @@ class ReadFile(Workspace):
         r = read("big.txt", max_lines=3)
         self.assertEqual(
             r,
-            "big.txt: lines 1–3 of 500\n     1\tline 1\n     2\tline 2\n     3\tline 3\n"
-            "[Lines 4–500 not shown. To read on, use line_number=4.]",
+            "big.txt: lines 1–3 of 500. To read on, call read_file again with line_number=4.\n"
+            "     1\tline 1\n     2\tline 2\n     3\tline 3\n"
+            "[End of this part: line 3 of 500. To read on, call read_file again with line_number=4.]",
         )
+        r = read("big.txt", line_number=4, max_lines=2)
+        self.assertIn("     4\tline 4\n     5\tline 5", r)
         r = read("big.txt", line_number=499, max_lines=10)
-        self.assertTrue(r.startswith("big.txt: lines 499–500 of 500"), r)
-        self.assertNotIn("not shown", r)
-        with self.assertRaises(chummy.ToolError):
+        self.assertTrue(r.startswith("big.txt: lines 499–500 of 500 (to the end of the file)"), r)
+        self.assertNotIn("read on", r)
+        with self.assertRaises(chummy.ToolError) as e:
             read("big.txt", line_number=600)
+        self.assertIn("reached the end", str(e.exception))
 
     def test_long_output_stops_early_and_says_where(self):
         read = load("read_file")
         self.put("wide.txt", ("x" * 1900 + "\n") * 100)
         r = read("wide.txt", max_lines=5000)
         self.assertLessEqual(len(r), 41_000)
-        self.assertIn("To read on, use line_number=", r)
+        self.assertIn("To read on, call read_file again with line_number=", r)
+
+    def test_fits_what_the_model_sees(self):
+        # The step shows the model 4,000 characters: each part fits, and
+        # reading on from the number given covers the whole file.
+        read = load("read_file")
+        self.put("big.txt", "".join(f"line {i} " + "y" * 60 + "\n" for i in range(1, 301)))
+        old = chummy.RESULT_LIMIT
+        chummy.RESULT_LIMIT = 4_000
+        try:
+            seen, n = [], 1
+            while True:
+                r = read("big.txt", line_number=n)
+                self.assertLessEqual(len(r), 4_000)
+                seen += [int(l.split("\t")[0]) for l in r.split("\n")[1:] if "\t" in l]
+                m = re.search(r"line_number=(\d+)\.\]$", r)
+                if not m:
+                    break
+                n = int(m.group(1))
+            self.assertEqual(seen, list(range(1, 301)))
+        finally:
+            chummy.RESULT_LIMIT = old
 
     def test_edge_cases(self):
         read = load("read_file")
@@ -125,6 +151,12 @@ class EditFile(Workspace):
         self.edit("w.txt", "one\ntwo", "one\nthree")
         self.assertEqual(self.get("w.txt"), "one\r\nthree\r\n")
 
+    def test_leaves_files_that_arent_utf8_alone(self):
+        with open(os.path.join(self.ws, "l.txt"), "wb") as f:
+            f.write(b"caf\xe9\nend\n")
+        with self.assertRaises(chummy.ToolError):
+            self.edit("l.txt", "end", "fin")
+
 
 class WriteSearchFind(Workspace):
     def test_write_reports(self):
@@ -145,8 +177,46 @@ class WriteSearchFind(Workspace):
         r = search("TODO", ignore_case=False, file_glob="*.py", context_lines=1)
         self.assertEqual(r, "src/a.py-1- x = 1\nsrc/a.py:2: # TODO fix\nsrc/a.py-3- y = 2")
         self.assertEqual(search(r"y\s*=\s*\d", regex=True), "src/a.py:3: y = 2")
-        with self.assertRaises(chummy.ToolError):
-            search("(", regex=True)
+        self.assertIn("src/a.py (1)", search("todo", files_only=True))
+
+    def test_search_forgives_regex_mixups(self):
+        search = load("search_files")
+        self.put("src/a.py", "def alpha(x):\n    return x  # a|b\n")
+        self.put("web/b.ts", "function beta() {}\n")
+        self.put("web/c.svelte", "let beta = 1\n")
+        # A regular expression sent as plain text.
+        r = search(r"def \w+\(")
+        self.assertIn("searched it as a regular expression", r)
+        self.assertIn("src/a.py:1: def alpha(x):", r)
+        # Plain text with special characters still matches literally.
+        self.assertEqual(search("a|b"), "src/a.py:2:     return x  # a|b")
+        # An invalid regular expression is searched as text.
+        r = search("alpha(", regex=True)
+        self.assertIn("isn't a valid regular expression", r)
+        self.assertIn("src/a.py:1:", r)
+        # grep's \| and Perl's /…/.
+        r = search(r"alpha\|beta", regex=True)
+        self.assertIn("web/b.ts:1:", r)
+        self.assertIn("src/a.py:1:", r)
+        self.assertIn("web/b.ts:1:", search("/beta/i", regex=True))
+        # Several globs, braces and ** in file_glob.
+        r = search("beta", file_glob="*.{ts,svelte}")
+        self.assertIn("web/b.ts", r)
+        self.assertIn("web/c.svelte", r)
+        self.assertNotIn("src/", search("a", file_glob="web/**/*.ts, *.svelte"))
+        self.assertIn("No lines match", search("nothing here"))
+
+    def test_search_fits_what_the_model_sees(self):
+        search = load("search_files")
+        self.put("many.txt", "".join(f"match {i} " + "z" * 80 + "\n" for i in range(500)))
+        old = chummy.RESULT_LIMIT
+        chummy.RESULT_LIMIT = 4_000
+        try:
+            r = search("match")
+            self.assertLessEqual(len(r), 4_000)
+            self.assertIn("of 500 matching lines in 1 files", r)
+        finally:
+            chummy.RESULT_LIMIT = old
 
     def test_find(self):
         find = load("find_files")
@@ -156,6 +226,7 @@ class WriteSearchFind(Workspace):
         self.assertEqual(sorted(find("*.py").split("\n")), ["a.py", "src/deep/b.py"])
         self.assertEqual(find("src/*.md"), "src/c.md")
         self.assertIn("No files match", find("*.rs"))
+        self.assertEqual(sorted(find("*.{py,md}").split("\n")), ["a.py", "src/c.md", "src/deep/b.py"])
 
 
 class RunCommand(Workspace):
@@ -302,6 +373,44 @@ class Web(Workspace):
 
 
 @unittest.skipIf(os.name == "nt", "needs sh")
+@unittest.skipUnless(importlib.util.find_spec("bs4"), "needs beautifulsoup4 (fetch_page's package; CI installs it)")
+class FetchPage(Workspace):
+    """fetch_page with Chummy's side of chummy.http faked."""
+
+    def setUp(self):
+        super().setUp()
+        self.fetch = load("fetch_page")
+        self.saved = chummy._request
+        import base64
+
+        def fake(op, **f):
+            if f["url"].endswith(".png"):
+                kind, body = "image/png", b"\x89PNG"
+            else:
+                kind = "text/html"
+                body = ("<html><title>T</title><script>x()</script><p>" + "word " * 2000 + "</p></html>").encode()
+            return {"ok": True, "status": 200, "url": f["url"], "headers": {"content-type": kind},
+                    "body_b64": base64.b64encode(body).decode(), "truncated": False}
+
+        chummy._request = fake
+
+    def tearDown(self):
+        chummy._request = self.saved
+        super().tearDown()
+
+    def test_reads_a_page_a_part_at_a_time(self):
+        r = self.fetch("example.com/a", max_chars=4000)
+        self.assertTrue(r.startswith("https://example.com/a (characters 0–4,000 of 10,002"), r[:100])
+        self.assertNotIn("x()", r)
+        self.assertTrue(r.endswith("call fetch_page again with start=4000.]"))
+        r = self.fetch("https://example.com/a", max_chars=8000, start=4000)
+        self.assertIn("That's the end of the page.", r)
+        self.assertIn("T\n\nword", self.fetch("https://example.com/a", max_chars=50000))
+        with self.assertRaises(chummy.ToolError) as e:
+            self.fetch("https://example.com/i.png")
+        self.assertIn("image/png", str(e.exception))
+
+
 class RunShell(Workspace):
     def setUp(self):
         super().setUp()

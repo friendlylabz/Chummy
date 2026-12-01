@@ -5,7 +5,7 @@
 # [tool.chummy]
 # name = "run_shell"
 # title = "Run shell command"
-# version = "1.3.0"
+# version = "1.3.1"
 # network = true
 # timeout = 120
 # risky = true
@@ -62,9 +62,12 @@ def offline_hint():
 
 
 def cut(text):
-    if len(text) <= MAX_OUT:
+    """Keeps the start and the end (where errors usually are), within what
+    the model will see."""
+    most = chummy.room(MAX_OUT)
+    if len(text) <= most:
         return text
-    head, tail = text[: MAX_OUT // 3], text[-(MAX_OUT * 2 // 3):]
+    head, tail = text[: most // 3], text[-(most * 2 // 3):]
     return f"{head}\n[… {len(text) - len(head) - len(tail):,} characters cut …]\n{tail}"
 
 

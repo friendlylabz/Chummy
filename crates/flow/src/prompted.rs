@@ -114,6 +114,63 @@ pub struct BadCall {
     pub error: String,
 }
 
+/// Parses JSON a model wrote, forgiving one common slip: a backslash that
+/// isn't a JSON escape, as in a regular expression written as `"\d+\.py"`
+/// (it should be `"\\d+"`). Each such backslash is taken literally. Valid
+/// JSON is read unchanged. (The same function is in chummy-llm, for tool
+/// calls that come back from the model's server.)
+pub fn parse_model_json(text: &str) -> Result<Json, serde_json::Error> {
+    match serde_json::from_str(text) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            let fixed = escape_stray_backslashes(text);
+            if fixed == text {
+                return Err(e);
+            }
+            serde_json::from_str(&fixed).map_err(|_| e)
+        }
+    }
+}
+
+/// Doubles each backslash inside a JSON string that doesn't start a valid
+/// escape (`\" \\ \/ \b \f \n \r \t \uXXXX`).
+fn escape_stray_backslashes(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut in_string = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if !in_string {
+            in_string = c == '"';
+            out.push(c);
+        } else if c == '"' {
+            in_string = false;
+            out.push(c);
+        } else if c == '\\' {
+            let next = chars.get(i + 1).copied();
+            let valid = match next {
+                Some('"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't') => true,
+                Some('u') => {
+                    chars.len() > i + 5 && chars[i + 2..i + 6].iter().all(|h| h.is_ascii_hexdigit())
+                }
+                _ => false,
+            };
+            if valid {
+                out.push(c);
+                out.push(chars[i + 1]);
+                i += 1;
+            } else {
+                out.push_str("\\\\");
+            }
+        } else {
+            out.push(c);
+        }
+        i += 1;
+    }
+    out
+}
+
 /// Strips a Markdown code fence around JSON, if there is one.
 fn unfence(s: &str) -> &str {
     let t = s.trim();
@@ -130,14 +187,14 @@ fn read_call(raw: &str) -> Result<FoundCall, BadCall> {
         raw: raw.trim().to_string(),
         error,
     };
-    let v: Json = serde_json::from_str(unfence(raw)).map_err(|e| bad("", e.to_string()))?;
+    let v: Json = parse_model_json(unfence(raw)).map_err(|e| bad("", e.to_string()))?;
     let name = v["name"].as_str().unwrap_or_default().trim().to_string();
     if name.is_empty() {
         return Err(bad("", "it has no \"name\"".into()));
     }
     let args = match v.get("arguments").or_else(|| v.get("parameters")) {
         None | Some(Json::Null) => json!({}),
-        Some(Json::String(s)) => serde_json::from_str(s)
+        Some(Json::String(s)) => parse_model_json(s)
             .map_err(|e| bad(&name, format!("the arguments aren't valid JSON ({e})")))?,
         Some(other) => other.clone(),
     };
@@ -181,7 +238,7 @@ pub fn find_calls(text: &str) -> (String, Vec<FoundCall>, Vec<BadCall>) {
     let t = unfence(text);
     if t.starts_with('{')
         && t.ends_with('}')
-        && let Ok(v) = serde_json::from_str::<Json>(t)
+        && let Ok(v) = parse_model_json(t)
         && v.get("name").is_some_and(Json::is_string)
         && (v.get("arguments").is_some() || v.get("parameters").is_some())
     {
@@ -197,6 +254,21 @@ pub fn find_calls(text: &str) -> (String, Vec<FoundCall>, Vec<BadCall>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn regular_expressions_with_single_backslashes_still_parse() {
+        let raw = r#"<tool_call>{"name": "search_files", "arguments": {"pattern": "def \w+\(", "path": "src\\x"}}</tool_call>"#;
+        let (_, calls, bad) = find_calls(raw);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(calls[0].arguments["pattern"], r"def \w+\(");
+        // Real escapes keep their meaning.
+        assert_eq!(calls[0].arguments["path"], r"src\x");
+        assert_eq!(
+            parse_model_json(r#"{"a": "x\ny \u00e9"}"#).unwrap()["a"],
+            "x\ny é"
+        );
+        assert!(parse_model_json(r#"{"a": "\q"#).is_err());
+    }
     use crate::exchange::ToolCall;
 
     #[test]

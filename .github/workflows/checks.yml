@@ -48,6 +48,17 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest discover -s crates/local/engine -v
+      - name: fetch_page's packages (the versions and hashes in its lock file)
+        run: |
+          python - > "$RUNNER_TEMP/fetch-page-req.txt" <<'EOF'
+          import tomllib
+          with open("crates/tools/builtin/pylock.fetch_page.toml", "rb") as f:
+              lock = tomllib.load(f)
+          for p in lock["packages"]:
+              sha = p["wheels"][0]["hashes"]["sha256"]
+              print(f"{p['name']}=={p['version']} --hash=sha256:{sha}")
+          EOF
+          python -m pip install --require-hashes --no-deps --only-binary :all: -r "$RUNNER_TEMP/fetch-page-req.txt"
       - name: Built-in tools (logic, on the host Python)
         run: python -m unittest discover -s crates/tools/tests -p 'test_*.py' -v
 

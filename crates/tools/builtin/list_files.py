@@ -5,7 +5,7 @@
 # [tool.chummy]
 # name = "list_files"
 # title = "List files"
-# version = "1.0.0"
+# version = "1.0.1"
 # ///
 """Lists a folder in the agent's workspace."""
 
@@ -29,7 +29,14 @@ def list_files(path: str = ".") -> str:
         raise chummy.ToolError(f"{path} is a file. Use read_file to read it.")
     if not names:
         return "(empty folder)"
-    out = [n + "/" if os.path.isdir(os.path.join(full, n)) else n for n in names[:500]]
-    if len(names) > 500:
-        out.append(f"[… and {len(names) - 500} more]")
+    budget = chummy.room(20_000)
+    out, size = [], 0
+    for n in names[:500]:
+        row = n + "/" if os.path.isdir(os.path.join(full, n)) else n
+        if size + len(row) + 1 > budget:
+            break
+        out.append(row)
+        size += len(row) + 1
+    if len(out) < len(names):
+        out.append(f"[… and {len(names) - len(out)} more. Use find_files to look for particular names.]")
     return "\n".join(out)

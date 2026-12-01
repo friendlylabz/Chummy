@@ -24,6 +24,23 @@ release will say.
   upgraded.
 - **The sandbox moved to Settings → Tools** (from Security and Privacy),
   below the installed tools. Security and Privacy links to it.
+- **Tools fit what the model sees.** A Run tool block's result limit
+  (4,000 characters in the small assistant, 12,000 in the medium) used to
+  cut read_file's 1,000-line parts short, losing the "read on from line N"
+  note, so models re-read or skipped lines. Tools are now told the limit:
+  read_file, search_files, find_files, list_files and fetch_page return a
+  part that fits and say where to go on (first and last line), and the
+  shells keep their exit code. Anything still too long is cut in the
+  middle, keeping its start and end.
+- **Regular expressions in tool calls.** A backslash that isn't valid in
+  JSON (`"\d+"`, `"\w+\("`) no longer makes the call unreadable.
+  search_files forgives regex mix-ups and says so: a regex sent as plain
+  text, an invalid regex, grep's `\|`, `/…/`; `file_glob` takes
+  `*.{ts,svelte}`, `**` and several patterns; new `files_only`.
+- fetch_page reads long pages in parts (`start`), refuses images and other
+  binary files, and no longer repeats the title. find_files takes `{a,b}`
+  and skips build folders. edit_file refuses files that aren't UTF-8
+  instead of changing their other bytes.
 
 ## v0.1.9
 

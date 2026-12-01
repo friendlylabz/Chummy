@@ -23,11 +23,39 @@ import os as _os
 import posixpath as _pp
 import sys as _sys
 
-__all__ = ["tool", "ToolError", "workspace_path", "http", "Response", "WORKSPACE"]
+__all__ = ["tool", "ToolError", "workspace_path", "http", "Response", "WORKSPACE", "RESULT_LIMIT", "room"]
 
 #: Where the agent's workspace is mounted. It is also the current folder.
 #: (Usually /workspace; a sandbox that copies the workspace in says where.)
 WORKSPACE = (_os.environ.get("CHUMMY_WORKSPACE") or "/workspace").rstrip("/") or "/workspace"
+
+
+def _result_limit():
+    try:
+        n = int(_os.environ.get("CHUMMY_RESULT_LIMIT") or 0)
+    except ValueError:
+        return None
+    return n if n > 0 else None
+
+
+#: The most characters of a result the model will see (the calling block's
+#: limit, smaller for small models), or None if Chummy didn't say. A longer
+#: result is cut in the middle before the model sees it.
+RESULT_LIMIT = _result_limit()
+
+
+def room(most):
+    """How many characters a result may use: ``most``, or less when the
+    model sees less (leaving a little space for a closing note).
+
+    Tools that return a piece of something (lines of a file, search hits)
+    should fill at most this much and say how to get the next piece, so
+    the model never gets a result cut short.
+    """
+    if RESULT_LIMIT is None:
+        return most
+    return min(most, max(RESULT_LIMIT - 400, RESULT_LIMIT // 2))
+
 
 _registered = []
 
