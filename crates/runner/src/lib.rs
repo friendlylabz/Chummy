@@ -499,6 +499,7 @@ impl<S: Services> Host for AgentHost<S> {
         name: &str,
         arguments: serde_json::Value,
         network: chummy_flow::Switch,
+        limit: usize,
     ) -> Result<ToolOutput, String> {
         let Some(m) = self.tools.get(name) else {
             return Ok(ToolOutput {
@@ -509,11 +510,13 @@ impl<S: Services> Host for AgentHost<S> {
         let backend = self.services.sandbox().await?;
         *self.sandbox_used.lock().unwrap_or_else(|e| e.into_inner()) = Some(backend.clone());
         let sandbox = backend.kind().label();
-        let env = self
+        let mut env: Vec<(String, String)> = self
             .time_zone
             .iter()
             .map(|tz| ("TZ".to_string(), tz.clone()))
             .collect();
+        // How much of the result the model will see (chummy.RESULT_LIMIT).
+        env.push(("CHUMMY_RESULT_LIMIT".into(), limit.to_string()));
         let policy = self.net_policy(m, network);
         let internet = if policy.allowed { "allowed" } else { "off" };
         let paths = self.services.tool_paths();

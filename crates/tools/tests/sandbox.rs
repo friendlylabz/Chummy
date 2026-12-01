@@ -122,7 +122,7 @@ async fn builtin_file_tools_work_inside_the_workspace_only() {
         .unwrap();
     assert_eq!(
         r.text,
-        "notes.md: lines 1–1 of 1\n     1\thello from the workspace"
+        "notes.md: lines 1–1 of 1 (the whole file)\n     1\thello from the workspace"
     );
 
     // Reading in chunks.
@@ -144,6 +144,24 @@ async fn builtin_file_tools_work_inside_the_workspace_only() {
     );
     assert!(r.text.contains("   301\tline 301"), "{r:?}");
     assert!(r.text.contains("line_number=303"), "{r:?}");
+
+    // Told how much the model sees, it reads less at a time and says where
+    // to go on.
+    let r = h
+        .run(
+            "read_file",
+            json!({ "path": "long.txt" }),
+            Some(ws.path()),
+            none(),
+            vec![("CHUMMY_RESULT_LIMIT".into(), "1500".into())],
+        )
+        .await
+        .unwrap();
+    assert!(r.text.chars().count() <= 1500, "{r:?}");
+    assert!(
+        r.text.ends_with(".]") && r.text.contains("line_number="),
+        "{r:?}"
+    );
 
     // Editing by exact replacement.
     let r = h

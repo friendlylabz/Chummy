@@ -177,6 +177,63 @@ impl ChatResponse {
     }
 }
 
+/// Parses JSON a model wrote, forgiving one common slip: a backslash that
+/// isn't a JSON escape, as in a regular expression written as `"\d+\.py"`
+/// (it should be `"\\d+"`). Each such backslash is taken literally. Valid
+/// JSON is read unchanged. (The same function is in chummy-flow, for tool
+/// calls written as text.)
+pub(crate) fn parse_model_json(text: &str) -> Result<serde_json::Value, serde_json::Error> {
+    match serde_json::from_str(text) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            let fixed = escape_stray_backslashes(text);
+            if fixed == text {
+                return Err(e);
+            }
+            serde_json::from_str(&fixed).map_err(|_| e)
+        }
+    }
+}
+
+/// Doubles each backslash inside a JSON string that doesn't start a valid
+/// escape (`\" \\ \/ \b \f \n \r \t \uXXXX`).
+fn escape_stray_backslashes(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut in_string = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if !in_string {
+            in_string = c == '"';
+            out.push(c);
+        } else if c == '"' {
+            in_string = false;
+            out.push(c);
+        } else if c == '\\' {
+            let next = chars.get(i + 1).copied();
+            let valid = match next {
+                Some('"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't') => true,
+                Some('u') => {
+                    chars.len() > i + 5 && chars[i + 2..i + 6].iter().all(|h| h.is_ascii_hexdigit())
+                }
+                _ => false,
+            };
+            if valid {
+                out.push(c);
+                out.push(chars[i + 1]);
+                i += 1;
+            } else {
+                out.push_str("\\\\");
+            }
+        } else {
+            out.push(c);
+        }
+        i += 1;
+    }
+    out
+}
+
 /// Parses accumulated tool-call argument text into an event. Empty arguments
 /// mean "no arguments".
 pub(crate) fn finish_tool_call(id: String, name: String, raw: &str) -> ChatEvent {
@@ -199,7 +256,7 @@ pub(crate) fn finish_tool_call(id: String, name: String, raw: &str) -> ChatEvent
             },
         };
     }
-    match serde_json::from_str::<serde_json::Value>(trimmed) {
+    match parse_model_json(trimmed) {
         Ok(v @ serde_json::Value::Object(_)) => ChatEvent::ToolCall {
             call: ToolCall {
                 id,
@@ -209,13 +266,13 @@ pub(crate) fn finish_tool_call(id: String, name: String, raw: &str) -> ChatEvent
         },
         // Some models encode the arguments twice: a JSON string of JSON.
         Ok(serde_json::Value::String(inner))
-            if serde_json::from_str::<serde_json::Value>(&inner).is_ok_and(|v| v.is_object()) =>
+            if parse_model_json(&inner).is_ok_and(|v| v.is_object()) =>
         {
             ChatEvent::ToolCall {
                 call: ToolCall {
                     id,
                     name,
-                    arguments: serde_json::from_str(&inner).unwrap_or_default(),
+                    arguments: parse_model_json(&inner).unwrap_or_default(),
                 },
             }
         }
@@ -260,6 +317,11 @@ mod tests {
         assert!(ok("[1]").is_none());
         assert!(ok(r#""just text""#).is_none());
         assert!(ok("{broken").is_none());
+        // A regular expression with single backslashes (not valid JSON).
+        assert_eq!(
+            ok(r#"{"pattern":"\d+\.rs","x":"a\nb"}"#).unwrap(),
+            serde_json::json!({ "pattern": r"\d+\.rs", "x": "a\nb" })
+        );
         assert!(matches!(
             finish_tool_call("1".into(), "  ".into(), "{}"),
             ChatEvent::MalformedToolCall { .. }

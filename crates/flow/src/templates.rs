@@ -394,6 +394,7 @@ mod tests {
             _: &str,
             args: Json,
             _: crate::blocks::Switch,
+            _: usize,
         ) -> Result<ToolOutput, String> {
             self.tools_run.lock().unwrap().push(args);
             Ok(ToolOutput {

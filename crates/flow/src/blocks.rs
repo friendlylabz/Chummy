@@ -1139,8 +1139,10 @@ pub fn catalog() -> Vec<BlockInfo> {
                         min: 100,
                         max: 1_000_000,
                     },
-                    "Longer results are cut, to keep the conversation short. Results are also kept to \
-                     about half of the model's context.",
+                    "Tools are told this limit, so ones that read in parts (files, searches, pages) \
+                     return a part that fits and say how to get the next. Anything longer is cut in \
+                     the middle, keeping its start and end. Results are also kept to about half of \
+                     the model's context.",
                 ),
                 p(
                     "on_error",

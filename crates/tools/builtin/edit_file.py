@@ -5,7 +5,7 @@
 # [tool.chummy]
 # name = "edit_file"
 # title = "Edit file"
-# version = "1.0.0"
+# version = "1.0.1"
 # ///
 """Changes part of a text file in the agent's workspace by exact replacement.
 
@@ -95,7 +95,11 @@ def edit_file(path: str, old_text: str, new_text: str, replace_all: bool = False
     if b"\0" in raw[:8192]:
         raise chummy.ToolError(f"{path} looks like a binary file, not text.")
     crlf = b"\r\n" in raw
-    text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    try:
+        text = raw.decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        # Writing it back would change the bytes that aren't UTF-8.
+        raise chummy.ToolError(f"{path} isn't UTF-8 text, so edit_file can't change it safely.")
     old = old_text.replace("\r\n", "\n")
     new = new_text.replace("\r\n", "\n")
     if old == "":

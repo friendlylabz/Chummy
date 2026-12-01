@@ -106,12 +106,22 @@ pub fn estimate_tokens(text: &str) -> u64 {
     (text.chars().count() as u64).div_ceil(4)
 }
 
-pub fn truncate(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        s.chars().take(max).collect::<String>() + &format!("\n[… cut at {max} characters]")
+/// Shortens a tool result to about `max` characters, keeping its start and
+/// its end (where shells print errors and exit codes, and paging tools say
+/// how to read on) and saying what was cut in between.
+pub fn cut_result(s: &str, max: usize) -> String {
+    let n = s.chars().count();
+    if n <= max {
+        return s.to_string();
     }
+    let head_n = max * 2 / 3;
+    let tail_n = max - head_n;
+    let head: String = s.chars().take(head_n).collect();
+    let tail: String = s.chars().skip(n - tail_n).collect();
+    format!(
+        "{head}\n[… {} characters cut here: the whole result was {n} characters, more than this step shows ({max}). Ask for less at a time …]\n{tail}",
+        n - head_n - tail_n
+    )
 }
 
 /// Replaces `_INPUT_` in `prompt` with `input`, or appends the input if the
@@ -277,7 +287,6 @@ mod tests {
         assert_eq!(strip_thinking("A <think>x</think>B"), "A B");
         assert_eq!(strip_thinking("<think>never closed"), "");
         assert_eq!(thinking("<think> a </think>B<think>c</think>"), "a\n\nc");
-        assert_eq!(truncate("abcdef", 3), "abc\n[… cut at 3 characters]");
         // The opening tag was in the prompt (Qwen3, DeepSeek-R1 templates).
         assert_eq!(
             strip_thinking("plan it first</think>\n\nThe answer"),
@@ -288,7 +297,17 @@ mod tests {
             strip_thinking("a <think>b</think> c </think> d"),
             "a  c </think> d"
         );
-        assert_eq!(truncate("ab", 2), "ab");
+    }
+
+    #[test]
+    fn long_tool_results_keep_their_start_and_end() {
+        assert_eq!(cut_result("ab", 2), "ab");
+        let cut = cut_result("abcdefghij[exit code 1]", 12);
+        assert!(
+            cut.starts_with("abcdefgh\n[… 11 characters cut here"),
+            "{cut}"
+        );
+        assert!(cut.ends_with("at a time …]\ne 1]"), "{cut}");
     }
 
     #[test]
