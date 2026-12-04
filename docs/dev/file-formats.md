@@ -320,8 +320,10 @@ then carry on) or `stop` (stop the run).
 Each model connection has a context length: the one the server reports
 (found when the connection is saved or tested; OpenAI's own API doesn't
 report one, but vLLM, SGLang, llama.cpp, LM Studio, Ollama, OpenRouter,
-Gemini and Anthropic do), or one you set (never more than the reported
-one), or 8,192 tokens if nothing says. Its *Make room at* point (80% of
+Gemini and Anthropic do; for llama.cpp it's what each slot runs with, from
+`/props`, not the trained length in its model list), or one you set (it may be more than the
+reported one: servers often report the model's trained length or what they
+loaded by default; the settings warn), or 8,192 tokens if nothing says. Its *Make room at* point (80% of
 the context unless set, never more than it) is what *Context full?* blocks
 measure against.
 

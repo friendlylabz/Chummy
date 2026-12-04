@@ -96,11 +96,13 @@ pub struct ProviderConfig {
     pub max_tokens: u32,
     /// The context length the server reports for this model, in tokens
     /// (`None`: it doesn't say). Found when the connection is saved, tested
-    /// or asked; the settings below can't go past it.
+    /// or asked. The default context, and a warning in the settings when the
+    /// user sets more, not a limit: servers often report the model's trained
+    /// length or what they loaded by default, and the user may know better.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_max: Option<u32>,
     /// Context length the user set, in tokens (`None`: the reported one, or
-    /// [`DEFAULT_CONTEXT`]). Capped at `context_max`.
+    /// [`DEFAULT_CONTEXT`]). May be more than `context_max`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_tokens: Option<u32>,
     /// When loops should make room (summarise), in tokens (`None`:
@@ -156,13 +158,12 @@ impl ProviderConfig {
         format!("provider:{}", self.id)
     }
 
-    /// The context length in use, in tokens: the user's setting (never more
-    /// than the server reports), else the reported one, else [`DEFAULT_CONTEXT`].
+    /// The context length in use, in tokens: the user's setting, else the
+    /// reported one, else [`DEFAULT_CONTEXT`].
     pub fn context_window(&self) -> u32 {
         let reported = self.context_max.filter(|n| *n > 0);
         let n = match (self.context_tokens.filter(|n| *n > 0), reported) {
-            (Some(mine), Some(max)) => mine.min(max),
-            (Some(mine), None) => mine,
+            (Some(mine), _) => mine,
             (None, Some(max)) => max,
             (None, None) => DEFAULT_CONTEXT,
         };
@@ -360,16 +361,18 @@ mod tests {
         // The server says.
         p.context_max = Some(32768);
         assert_eq!((p.context_window(), p.compact_threshold()), (32768, 26214));
-        // The user can lower it but not go past what the server reports.
+        // The user can lower it, or go past what the server reports (a
+        // report is often the trained length, or what was loaded by default).
         p.context_tokens = Some(16384);
         assert_eq!(p.context_window(), 16384);
+        p.context_tokens = Some(1_048_576);
+        assert_eq!(p.context_window(), 1_048_576);
         p.context_tokens = Some(65536);
-        assert_eq!(p.context_window(), 32768);
         // The compaction point, capped at the context.
         p.compact_at = Some(20000);
         assert_eq!(p.compact_threshold(), 20000);
         p.compact_at = Some(99999);
-        assert_eq!(p.compact_threshold(), 32768);
+        assert_eq!(p.compact_threshold(), 65536);
         // Without a report, the user's context is used as is.
         p.context_max = None;
         p.compact_at = None;

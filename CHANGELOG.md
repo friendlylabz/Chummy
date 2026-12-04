@@ -9,6 +9,18 @@ the version (`## v0.1.5`) in the commit you tag. Keep each line short and
 about what people notice; `scripts/release-notes.mjs v0.1.5` shows what the
 release will say.
 
+## Unreleased
+
+- **Fixed: llama.cpp's context length.** Chummy took the length the model
+  was trained with from llama.cpp's model list, not what the server runs
+  each slot with (`-c` divided among `--parallel` slots, from `/props`),
+  so it could show far more or far less than the server really takes.
+  Press Test connection on a saved model to read it again.
+- **A model's context length can go past what its server reports** (with
+  a warning in the settings). Servers often report the model's trained
+  length or the context they loaded by default, which capped models like
+  Qwen that run much longer.
+
 ## v0.1.10
 
 - **Settings opens without a lag.** Settings no longer waits on slow work

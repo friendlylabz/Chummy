@@ -66,7 +66,8 @@ export const MIN_CONTEXT = 512;
 export function contextWindow(p: Pick<ProviderConfig, "context_max" | "context_tokens">): number {
   const max = p.context_max && p.context_max > 0 ? p.context_max : null;
   const mine = p.context_tokens && p.context_tokens > 0 ? p.context_tokens : null;
-  return mine != null && max != null ? Math.min(mine, max) : mine ?? max ?? DEFAULT_CONTEXT;
+  // The user's setting wins, even past what the server reports.
+  return mine ?? max ?? DEFAULT_CONTEXT;
 }
 
 /** When loops make room (mirrors `ProviderConfig::compact_threshold`). */
