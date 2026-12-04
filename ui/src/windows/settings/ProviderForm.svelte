@@ -65,8 +65,11 @@
   const num = (t: string) => (t.trim() === "" ? null : Math.round(Number(t.replace(/[,_\s]/g, ""))));
   const contextValue = $derived(num(contextTokens));
   const compactValue = $derived(num(compactAt));
+  // More than the server reports is allowed (reports are often the trained
+  // length, or what the server loaded by default), with a warning.
+  const contextOver = $derived(contextValue !== null && contextMax !== null && contextValue > contextMax);
   const contextBad = $derived(
-    contextValue !== null && (!Number.isFinite(contextValue) || contextValue < MIN_CONTEXT || (contextMax !== null && contextValue > contextMax)),
+    contextValue !== null && (!Number.isFinite(contextValue) || contextValue < MIN_CONTEXT),
   );
   const compactBad = $derived(compactValue !== null && (!Number.isFinite(compactValue) || compactValue < MIN_CONTEXT));
   const effective = $derived({
@@ -239,9 +242,12 @@
       aria-invalid={contextBad}
     />
     <span class="hint">
-      {#if contextBad}{contextMax !== null ? `${fmt(MIN_CONTEXT)} to ${fmt(contextMax)} tokens (the most the server offers).` : `At least ${fmt(MIN_CONTEXT)} tokens.`}
-      {:else if contextMax !== null}The server reports {fmt(contextMax)} tokens. Leave empty to use all of it, or set less if
-        your server runs the model with a shorter context.
+      {#if contextBad}At least {fmt(MIN_CONTEXT)} tokens.
+      {:else if contextOver}<span class="over">More than the {fmt(contextMax ?? 0)} tokens the server reports.</span> Fine if
+        your server really runs the model this long (for example started with a longer context); if not, long chats
+        will fail instead of making room in time.
+      {:else if contextMax !== null}The server reports {fmt(contextMax)} tokens. Leave empty to use that, set less if
+        your server runs the model with a shorter context, or more if it runs it longer than it says.
       {:else if kind === "local"}Not known until the model is tested (Models → Test). Leave empty to assume
         {fmt(DEFAULT_CONTEXT)} tokens, or set the length to run it with.
       {:else}The server doesn't say (OpenAI's own API never does; Test connection asks again). Leave empty to assume
@@ -327,6 +333,9 @@
   h1 {
     font-size: var(--text-xl);
     font-weight: 650;
+  }
+  .over {
+    color: var(--warn);
   }
   .warn-hint {
     display: flex;

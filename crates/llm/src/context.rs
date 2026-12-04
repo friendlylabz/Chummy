@@ -34,27 +34,43 @@ fn number(v: &Value) -> Option<u32> {
     (n > 0).then(|| n.min(u64::from(u32::MAX)) as u32)
 }
 
+/// The length the model was trained with: llama.cpp's `/v1/models` gives
+/// only this, not what the server runs it with (that's in `/props`).
+const TRAINED: &str = "/meta/n_ctx_train";
+
 /// A context length in one model's description.
 pub(crate) fn from_entry(e: &Value) -> Option<u32> {
     FIELDS.iter().find_map(|f| e.pointer(f).and_then(number))
 }
 
+/// Like [`from_entry`], without the trained length.
+fn running_from_entry(e: &Value) -> Option<u32> {
+    FIELDS
+        .iter()
+        .filter(|f| **f != TRAINED)
+        .find_map(|f| e.pointer(f).and_then(number))
+}
+
 /// The context length of `model` in a model list (`{"data": […]}`,
 /// `{"models": […]}` or a bare list), if its entry says.
+#[cfg(test)]
 pub(crate) fn from_model_list(v: &Value, model: &str) -> Option<u32> {
+    model_entry(v, model).and_then(from_entry)
+}
+
+/// `model`'s entry in a model list.
+fn model_entry<'a>(v: &'a Value, model: &str) -> Option<&'a Value> {
     let list = v["data"]
         .as_array()
         .or_else(|| v["models"].as_array())
         .or_else(|| v.as_array())?;
     let bare = model.strip_prefix("models/").unwrap_or(model);
-    list.iter()
-        .find(|e| {
-            [&e["id"], &e["name"], &e["model"]].iter().any(|x| {
-                x.as_str()
-                    .is_some_and(|s| s == model || s.strip_prefix("models/").unwrap_or(s) == bare)
-            })
+    list.iter().find(|e| {
+        [&e["id"], &e["name"], &e["model"]].iter().any(|x| {
+            x.as_str()
+                .is_some_and(|s| s == model || s.strip_prefix("models/").unwrap_or(s) == bare)
         })
-        .and_then(from_entry)
+    })
 }
 
 /// Ollama's `/api/show`: the `num_ctx` it runs with, else the model's own.
@@ -115,17 +131,19 @@ impl Client {
                 return Some(n);
             }
         }
-        if let Some(n) = self
-            .fetch(&self.model_list_url(), None)
-            .await
-            .and_then(|v| from_model_list(&v, &model))
-        {
+        let list = self.fetch(&self.model_list_url(), None).await;
+        let entry = list.as_ref().and_then(|v| model_entry(v, &model));
+        if let Some(n) = entry.and_then(running_from_entry) {
             return Some(n);
         }
+        // Only the trained length (llama.cpp), or nothing: what the server
+        // runs with comes first. llama.cpp's `/props` says, per slot (its
+        // `-c` divided among `--parallel` slots); the trained length can be
+        // much more or much less.
+        let trained = entry.and_then(from_entry);
         if matches!(self.kind(), ProviderKind::Anthropic | ProviderKind::Gemini) {
-            return None;
+            return trained;
         }
-        // llama.cpp, then LM Studio's own API.
         if let Some(n) = self
             .fetch(&format!("{root}/props"), None)
             .await
@@ -133,6 +151,10 @@ impl Client {
         {
             return Some(n);
         }
+        if trained.is_some() {
+            return trained;
+        }
+        // LM Studio's own API.
         self.fetch(&format!("{root}/api/v0/models/{model}"), None)
             .await
             .and_then(|v| from_entry(&v))
@@ -185,5 +207,73 @@ mod tests {
         let v = json!({ "model_info": { "qwen3.context_length": 40960 } });
         assert_eq!(from_ollama_show(&v), Some(40960));
         assert_eq!(from_entry(&json!({ "context_length": 0 })), None);
+    }
+
+    /// A stand-in llama.cpp: `/v1/models` with only the trained length,
+    /// `/props` with what each slot runs with (or a 404 without `props`).
+    async fn llama_cpp(props: Option<u32>) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = vec![0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("").to_string();
+                let (status, body) = match (path.as_str(), props) {
+                    ("/v1/models", _) => (
+                        "200 OK",
+                        json!({ "data": [{ "id": "m", "meta": { "n_ctx_train": 262144 } }] }),
+                    ),
+                    ("/props", Some(n)) => (
+                        "200 OK",
+                        json!({ "default_generation_settings": { "n_ctx": n } }),
+                    ),
+                    _ => ("404 Not Found", json!({})),
+                };
+                let body = body.to_string();
+                let head = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(head.as_bytes()).await;
+                let _ = sock.write_all(body.as_bytes()).await;
+            }
+        });
+        format!("http://{addr}/v1")
+    }
+
+    fn client(base: String) -> Client {
+        let cfg = crate::config::ProviderConfig {
+            id: "t".into(),
+            name: "t".into(),
+            kind: ProviderKind::OpenAiCompatible,
+            base_url: base,
+            model: "m".into(),
+            local: None,
+            temperature: None,
+            daily_tokens: None,
+            max_tokens: 1024,
+            context_max: None,
+            context_tokens: None,
+            compact_at: None,
+            use_in_app: false,
+            generation: Default::default(),
+        };
+        Client::new(&cfg, None).unwrap()
+    }
+
+    #[tokio::test]
+    async fn llama_cpp_reports_what_each_slot_runs_with_not_the_trained_length() {
+        // `-c 2097152 --parallel 3`: about 699k per slot, more than trained.
+        let c = client(llama_cpp(Some(699136)).await);
+        assert_eq!(c.context_length().await, Some(699136));
+        // `-c 32768`: less than trained.
+        let c = client(llama_cpp(Some(32768)).await);
+        assert_eq!(c.context_length().await, Some(32768));
+        // No /props: the trained length is better than nothing.
+        let c = client(llama_cpp(None).await);
+        assert_eq!(c.context_length().await, Some(262144));
     }
 }

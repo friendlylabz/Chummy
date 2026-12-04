@@ -53,7 +53,7 @@ Your model connections. For each one:
   reasoning isn't supported yet). OpenAI-compatible servers get everything
   you set; they ignore what they don't know. Each agent (below) and each
   model block in a loop can change any of them for itself.
-- Under **Context and limits**: **context length** (read from the server when it says) and **Make room
+- Under **Context and limits**: **context length** (read from the server when it says; you can set it higher, with a warning, when your server runs the model longer than it reports) and **Make room
   at** (80% of it by default), where the Chummy assistant summarises a long
   conversation.
 - **Daily token limit** (1,000,000 by default, or off). When it runs out a

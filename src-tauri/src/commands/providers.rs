@@ -77,11 +77,9 @@ fn validate(cfg: &ProviderConfig) -> Result<(), String> {
     Ok(())
 }
 
-/// Keeps the user's context settings within what the server reports.
+/// Keeps the compaction point within the context. (The context itself may
+/// be more than the server reports: see `ProviderConfig::context_max`.)
 fn cap_context(cfg: &mut ProviderConfig) {
-    if let (Some(mine), Some(max)) = (cfg.context_tokens, cfg.context_max) {
-        cfg.context_tokens = Some(mine.min(max));
-    }
     let window = cfg.context_window();
     if let Some(at) = cfg.compact_at {
         cfg.compact_at = Some(at.min(window));
