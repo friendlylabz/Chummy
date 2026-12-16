@@ -716,6 +716,7 @@ pub async fn run_job<S: Services>(
     file: &LoopFile,
     host: &AgentHost<S>,
     tz: &TimeZone,
+    limits: chummy_flow::RunLimits,
     on_event: impl FnMut(Event) + Send,
 ) -> (RunResult, Option<RunOutcome>) {
     let now = jiff::Timestamp::now().to_zoned_datetime(tz.clone());
@@ -747,6 +748,7 @@ pub async fn run_job<S: Services>(
         message,
         history: vec![],
         overrides: HashMap::new(),
+        limits,
     };
     let outcome = run(file, host, &inputs, &req.cancel, on_event).await;
     let mut result = result_of(&outcome);
@@ -1148,7 +1150,15 @@ mod tests {
             },
             cancel: Arc::new(AtomicBool::new(false)),
         };
-        let (r, _) = run_job(&req, &file, &host, &TimeZone::UTC, |_| {}).await;
+        let (r, _) = run_job(
+            &req,
+            &file,
+            &host,
+            &TimeZone::UTC,
+            Default::default(),
+            |_| {},
+        )
+        .await;
         assert_eq!(r.status, RecordStatus::Completed);
         assert_eq!(r.reply, "File inbox/note.txt says: buy milk");
         assert!(r.note.starts_with("Reply saved to out/"), "{}", r.note);
@@ -1162,7 +1172,15 @@ mod tests {
             job,
             ..req
         };
-        let (r, _) = run_job(&req, &file, &host, &TimeZone::UTC, |_| {}).await;
+        let (r, _) = run_job(
+            &req,
+            &file,
+            &host,
+            &TimeZone::UTC,
+            Default::default(),
+            |_| {},
+        )
+        .await;
         assert_eq!(r.status, RecordStatus::Failed);
         assert!(r.note.contains("couldn't be read"));
     }

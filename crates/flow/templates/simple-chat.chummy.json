@@ -3,11 +3,6 @@
   "version": 3,
   "name": "Simple chat",
   "description": "Answers each message with the recent conversation as context.",
-  "limits": {
-    "max_steps": 200,
-    "max_llm_calls": 20,
-    "max_tool_calls": 20
-  },
   "blocks": [
     {
       "id": "history",

@@ -12,7 +12,12 @@ folder it can see). Everything below can be set while you create it, before
 
 - **Tools**: the agent's switchboard. For each installed tool: **On**,
   **Ask first** (every use waits for your OK in chat; *potentially unsafe*
-  tools start with it on) and **Internet** (for tools that use it). Tools
+  tools start with it on) and **Internet** (for tools that use it). Each
+  switch is saved as you flip it, and anything risky asks first, right
+  then, in a dialog: switching on a potentially unsafe tool, letting a tool
+  go online, and turning **Ask first** off for any tool (while you create
+  an agent too, so nothing is asked again when you press **Create
+  agent**). Tools
   also need **Tools** on in Security and Privacy, and going online needs
   **Internet access** there. Internet starts off and asks before it goes
   on. Tools go online through Chummy, which never lets them reach this
@@ -29,6 +34,10 @@ folder it can see). Everything below can be set while you create it, before
   send** to leave it to the server. These apply to every model call the
   agent makes; a model block's own setting in the loop (its **Generation
   settings**) still wins.
+- **Limits**: the most **model calls**, **tool calls** and **steps** one
+  run of this agent may make, whatever its loop (loops have no limits of
+  their own). Leave a box empty for the default: 300 model calls, 300 tool
+  calls, 10,000 steps. A run that reaches one stops and says so.
 - **Agent Loop Configuration**: change any block's settings for this agent
   only, without changing the loop. Export and import these as
   `chummy.loopconfig` files.

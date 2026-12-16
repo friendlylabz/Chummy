@@ -210,7 +210,26 @@ pub enum Entry {
     },
 }
 
+/// How many steps the chat's Agent logs show (the rest is in the Logs
+/// window).
+pub const CHAT_STEPS: usize = 100;
+
 impl Entry {
+    /// Whether the chat's Agent logs show it: model calls, tools, questions
+    /// and notes, and notices (not block steps or replies).
+    pub fn in_chat(&self) -> bool {
+        matches!(
+            self,
+            Entry::Model(_)
+                | Entry::ToolCall { .. }
+                | Entry::ToolResult { .. }
+                | Entry::Notice { .. }
+                | Entry::Asked { .. }
+                | Entry::Answered { .. }
+                | Entry::Interjected { .. }
+        )
+    }
+
     /// The entry a run event is logged as, if it's logged at all (streamed
     /// text and block states aren't: steps and model calls cover them).
     pub fn from_event(e: &Event) -> Option<Entry> {
@@ -709,6 +728,30 @@ pub fn find(root: &Path, run_id: &str) -> Option<PathBuf> {
 
 /// Every entry of a run's log, in the order written. Lines that can't be
 /// read are counted in one [`Entry::Unreadable`] after the first entry.
+/// What the chat shows of a run log: its header and end, anything that
+/// couldn't be read, and the last `n` entries the chat shows
+/// ([`Entry::in_chat`]), in order.
+pub fn recent(entries: Vec<Entry>, n: usize) -> Vec<Entry> {
+    let shown = entries.iter().filter(|e| e.in_chat()).count();
+    let mut skip = shown.saturating_sub(n);
+    entries
+        .into_iter()
+        .filter(|e| {
+            if !e.in_chat() {
+                return matches!(
+                    e,
+                    Entry::Start(_) | Entry::End(_) | Entry::Unreadable { .. }
+                );
+            }
+            if skip > 0 {
+                skip -= 1;
+                return false;
+            }
+            true
+        })
+        .collect()
+}
+
 pub fn read(root: &Path, run_id: &str, key: Option<&LogKey>) -> Option<Vec<Entry>> {
     let f = File::open(find(root, run_id)?).ok()?;
     let mut out = Vec::new();
@@ -1038,5 +1081,31 @@ mod tests {
         let d = days(tmp.path());
         assert_eq!(d.len(), KEEP_DAYS);
         assert_eq!(d.last().unwrap(), "2020-01-02");
+    }
+
+    #[test]
+    fn the_chat_gets_the_last_steps_it_shows() {
+        let notice = |n: u64| Entry::Notice {
+            at: n,
+            block: "b".into(),
+            text: n.to_string(),
+        };
+        let reply = Entry::Reply {
+            at: 0,
+            block: "b".into(),
+            text: "hi".into(),
+        };
+        let end = Entry::Unreadable {
+            lines: 1,
+            reason: "r".into(),
+        };
+        let mut all = vec![reply.clone()];
+        all.extend((0..5).map(notice));
+        all.push(end.clone());
+        assert_eq!(
+            recent(all, 2),
+            vec![notice(3), notice(4), end],
+            "the last two notices, the unreadable lines; not the reply"
+        );
     }
 }

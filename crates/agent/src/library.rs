@@ -73,6 +73,13 @@ const RETIRED: &[&str] = &[
     "c1f98770305e89bb6c5884aafdb9d267088c36bba236a28f22355b3e95ad060b",
     "cfc1fcb31f94e94254296f8ffb6815a63dbc5e37dc36b381bdd3d36063d1d89a",
     "cd5512bb5ae03d92860dd83ee7172d58d92d3493abb2188dc28c84aa2ecf2de3",
+    // v0.1.11, before limits moved from loops to agents (assistant small,
+    // medium, large; blank; simple chat).
+    "90a7cf16b3b8a3dd41eee62ed3987b62058e7c82e19373356fad80c4727e0735",
+    "9327f8da363b1f26599efb25d9d6d3b2ed28a8946e7ba0e027916a33e65e3941",
+    "c04b42b41489c20078efe96a30296882b7fbaa6b901951b25c7bf11d136359f0",
+    "1be6c64a168c22320351907b76b799b4d853d92bf742d12d05c89f88cfcc0195",
+    "72f3cf9f2925ddb005c298dfacb36b6a8c2fd15f18e9360a76c9ecfef1c51584",
 ];
 
 /// Built-in loops that were renamed or folded into another: the old name,
@@ -325,7 +332,7 @@ mod tests {
             let mut old = current.clone();
             old.description = "An older version.".into();
             let mut edited = old.clone();
-            edited.limits.max_steps = 123;
+            edited.description = "Edited by me.".into();
             std::fs::write(tmp.path().join("old.json"), old.to_json()).unwrap();
             std::fs::write(tmp.path().join("edited.json"), edited.to_json()).unwrap();
             let print = fingerprint(&old);

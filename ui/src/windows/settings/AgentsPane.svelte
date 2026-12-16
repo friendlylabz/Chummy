@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { AgentTool, Overrides } from "$lib/ipc";
+  import type { AgentLimits, AgentTool, Overrides } from "$lib/ipc";
   import type { ModelOverrides } from "$lib/generation";
 
   /** A template agent left for another pane (to add a model or set up
@@ -11,7 +11,9 @@
     wsToken: string | null;
     wsPath: string;
     tools: Record<string, AgentTool>;
+    approvals: string[];
     modelOptions: ModelOverrides;
+    limits: AgentLimits;
     blocks: Overrides;
   }
   let stash: Stash | null = null;
@@ -29,6 +31,7 @@
   import AgentAccess from "./AgentAccess.svelte";
   import AgentLoopConfig from "./AgentLoopConfig.svelte";
   import AgentModelOptions from "./AgentModelOptions.svelte";
+  import AgentLimitsCard from "./AgentLimits.svelte";
 
   let {
     gotoModels,
@@ -49,7 +52,10 @@
   let saving = $state(false);
   // A template agent's settings, kept here until "Create agent" saves them.
   let tplTools = $state<Record<string, AgentTool>>(kept?.tools ?? {});
+  /** The confirmations given for the template's tool switches. */
+  let tplApprovals = $state<string[]>(kept?.approvals ?? []);
   let tplModel = $state<ModelOverrides>(kept?.modelOptions ?? {});
+  let tplLimits = $state<AgentLimits>(kept?.limits ?? {});
   let tplBlocks = $state<Overrides>(kept?.blocks ?? {});
   onDestroy(() => {
     if (editing === "new") {
@@ -60,7 +66,9 @@
         wsToken,
         wsPath,
         tools: $state.snapshot(tplTools),
+        approvals: $state.snapshot(tplApprovals),
         modelOptions: $state.snapshot(tplModel),
+        limits: $state.snapshot(tplLimits),
         blocks: $state.snapshot(tplBlocks),
       };
     }
@@ -82,6 +90,7 @@
     created_at: 0,
     tools: tplTools,
     model_options: tplModel,
+    limits: tplLimits,
   });
   const providers = $derived(settings.current.providers);
   const defaultModel = $derived(
@@ -93,7 +102,9 @@
     error = "";
     wsToken = null;
     tplTools = {};
+    tplApprovals = [];
     tplModel = {};
+    tplLimits = {};
     tplBlocks = {};
     if (a === "new") {
       name = agents.length ? "" : "Assistant";
@@ -137,8 +148,9 @@
       if (!id) {
         // A template agent: now that it exists, save the rest. Tools ask
         // for confirmation where they must.
-        if (Object.keys(tplTools).length) await commands.setAgentAccess(created, tplTools);
+        if (Object.keys(tplTools).length) await commands.setAgentAccess(created, tplTools, tplApprovals);
         if (Object.keys(tplModel).length) await commands.setAgentModelOptions(created, tplModel);
+        if (Object.keys(tplLimits).length) await commands.setAgentLimits(created, tplLimits);
         for (const [key, o] of Object.entries(tplBlocks)) await commands.setAgentBlockConfig(created, key, o);
       }
       editing = null;
@@ -258,13 +270,15 @@
   {/snippet}
 
   {#if editing === "new"}
-    <AgentAccess agent={template} {gotoTools} {gotoSecurity} template bind:value={tplTools} />
+    <AgentAccess agent={template} {gotoTools} {gotoSecurity} template bind:value={tplTools} bind:approvals={tplApprovals} />
     <AgentModelOptions agent={template} template bind:value={tplModel} />
+    <AgentLimitsCard agent={template} template bind:value={tplLimits} />
     {#if loopId}<AgentLoopConfig agent={template} template bind:value={tplBlocks} />{/if}
     <div class="card card-pad create">{@render actions()}</div>
   {:else if live}
     <AgentAccess agent={live} {gotoTools} {gotoSecurity} />
     <AgentModelOptions agent={live} />
+    <AgentLimitsCard agent={live} />
     {#if loopId !== live.loop_id}
       <div class="card card-pad">
         <div class="notice"><Icon name="info" size={16} /><span>Save the agent to configure its new loop's blocks.</span></div>

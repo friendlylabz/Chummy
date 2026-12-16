@@ -5,9 +5,12 @@
    * The master switches stay in Security and Privacy; a loop block can only
    * switch a tool off for itself.
    *
-   * For a template agent (one being created) nothing is saved here: the
-   * switches are kept in `value` and saved, with their confirmations, when
-   * the agent is created.
+   * Each change is saved as it's made, and anything risky asks then, in a
+   * native dialog (switching on a potentially unsafe tool, internet, no
+   * longer asking first). For a template agent (one being created) nothing
+   * is saved here: it asks the same way when a switch is flipped, and the
+   * switches are kept in `value`, with the yeses in `approvals`, until the
+   * agent is created.
    */
   import { onMount } from "svelte";
   import { commands, errorText, type Agent, type AgentTool, type ToolView } from "$lib/ipc";
@@ -23,6 +26,7 @@
     gotoSecurity,
     template = false,
     value = $bindable({}),
+    approvals = $bindable([]),
   }: {
     agent: Agent;
     gotoTools: () => void;
@@ -30,6 +34,8 @@
     /** A template agent: keep the switches in `value` instead of saving them. */
     template?: boolean;
     value?: Record<string, AgentTool>;
+    /** A template agent's confirmations so far, for `setAgentAccess`. */
+    approvals?: string[];
   } = $props();
 
   let error = $state("");
@@ -44,10 +50,6 @@
 
   async function apply(next: Record<string, AgentTool>) {
     error = "";
-    if (template) {
-      value = next;
-      return;
-    }
     busy = true;
     try {
       await commands.setAgentAccess(agent.id, next);
@@ -58,10 +60,35 @@
     }
   }
 
-  function setOn(t: ToolView, on: boolean) {
+  /** A template agent: asks now what the change needs, and keeps the result. */
+  async function confirmTemplate(t: ToolView, want: AgentTool | null) {
+    error = "";
     const next = { ...mine };
+    if (!want) {
+      delete next[t.name];
+      value = next;
+      return;
+    }
+    busy = true;
+    try {
+      const r = await commands.confirmTemplateTool(agent.name, agent.workspace.path || null, t.name, mine[t.name] ?? null, want);
+      if (r.tool) next[t.name] = r.tool;
+      else delete next[t.name];
+      value = next;
+      approvals = [...approvals, ...r.approvals];
+    } catch (e) {
+      error = errorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function setOn(t: ToolView, on: boolean) {
     // A potentially unsafe tool starts out asking before each use.
-    if (on) next[t.name] = { ask: t.risky, network: false };
+    const want = on ? { ask: t.risky, network: false } : null;
+    if (template) return confirmTemplate(t, want);
+    const next = { ...mine };
+    if (want) next[t.name] = want;
     else delete next[t.name];
     apply(next);
   }
@@ -69,7 +96,9 @@
   function set(t: ToolView, key: keyof AgentTool, v: boolean) {
     const cur = mine[t.name];
     if (!cur) return;
-    apply({ ...mine, [t.name]: { ...cur, [key]: v } });
+    const want = { ...cur, [key]: v };
+    if (template) return confirmTemplate(t, want);
+    apply({ ...mine, [t.name]: want });
   }
 
   /** Its programs get a network of their own when its Internet switch is on. */
@@ -87,7 +116,7 @@
   <p class="explain">
     Switch on the tools {name} may use. <b>Ask first</b> makes every use wait for your OK in chat. <b>Internet</b> lets a
     tool that needs it go online. A loop block can switch a tool off for itself, but never on.
-    {#if template}Chummy asks you to confirm anything risky when you create the agent.{/if}
+    Anything risky asks you first, as you switch it.
   </p>
 
   {#if !tools.status}

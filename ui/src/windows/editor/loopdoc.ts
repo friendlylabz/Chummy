@@ -291,7 +291,6 @@ export function portKey(block: string, port: string): string {
 /** A key that changes only when the loop's structure (not positions) changes. */
 export function structureKey(meta: LoopFile, nodes: CanvasNode[], edges: Edge[]): string {
   return JSON.stringify([
-    meta.limits,
     meta.functions ?? [],
     nodes.filter(isBlock).map((n) => [n.id, n.data.block.type, n.data.block.label, n.data.block.params]),
     edges.map((e) => [e.source, e.sourceHandle, e.target, e.targetHandle]),
@@ -398,7 +397,6 @@ export function blankLoop(name = "New loop"): LoopFile {
     version: 3,
     name,
     description: "",
-    limits: { max_steps: 200, max_llm_calls: 20, max_tool_calls: 20 },
     blocks: [],
     links: [],
   };

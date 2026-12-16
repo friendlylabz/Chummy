@@ -275,13 +275,14 @@ pub fn save_agent(
     // New agents start with no tools; existing ones keep theirs. Tools, model
     // settings and block changes are set with their own commands (for a
     // template agent, right after this one), which ask where they must.
-    let (tools, loop_config, model_options) = existing
+    let (tools, loop_config, model_options, limits) = existing
         .as_ref()
         .map(|a| {
             (
                 a.tools.clone(),
                 a.loop_config.clone(),
                 a.model_options.clone(),
+                a.limits,
             )
         })
         .unwrap_or_default();
@@ -295,6 +296,7 @@ pub fn save_agent(
         tools,
         loop_config,
         model_options,
+        limits,
     };
     state.update(&app, |s| {
         match s.agents.iter_mut().find(|a| a.id == new.id) {
@@ -456,6 +458,7 @@ mod tests {
                 .collect(),
             loop_config: Default::default(),
             model_options: Default::default(),
+            limits: Default::default(),
         }
     }
 

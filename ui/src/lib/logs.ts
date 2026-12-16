@@ -210,6 +210,19 @@ function rank(x: Item) {
   return x.entry.type === "step" ? x.entry.n : 1e9;
 }
 
+/** How many steps the chat's Agent logs show, newest first (as Rust's
+ *  `CHAT_STEPS`); the whole log is in the Logs window. */
+export const CHAT_STEPS = 100;
+
+/** Kinds the chat's Agent logs show: model calls, tools, questions and
+ *  notes, notices (as Rust's `Entry::in_chat`). */
+export const chatGroups: Group[] = ["model", "tools", "you", "notices"];
+
+/** Whether the chat's Agent logs show this entry. */
+export function inChat(e: LogEntry): boolean {
+  return ["model", "tool_call", "tool_result", "notice", "asked", "answered", "interjected"].includes(e.type);
+}
+
 /** The log entry a live run event becomes (as Rust writes it). */
 export function entryOf(e: FlowEvent): LogEntry | null {
   const at = Date.now();

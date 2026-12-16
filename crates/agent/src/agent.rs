@@ -46,6 +46,64 @@ pub struct Agent {
     /// model block's own setting still wins.
     #[serde(default, skip_serializing_if = "chummy_llm::ModelOverrides::is_empty")]
     pub model_options: chummy_llm::ModelOverrides,
+    /// This agent's run limits (steps, model calls, tool calls); anything
+    /// not set is the default. Loops have none of their own.
+    #[serde(default, skip_serializing_if = "AgentLimits::is_empty")]
+    pub limits: AgentLimits,
+}
+
+/// An agent's limits for one run. Loops have none of their own: every run
+/// of the agent has these, and anything not set is the default
+/// ([`chummy_flow::RunLimits::default`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AgentLimits {
+    /// Most block steps in one run (`None`: the default).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_steps: Option<u32>,
+    /// Most model calls in one run (`None`: the default).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_llm_calls: Option<u32>,
+    /// Most tool calls in one run (`None`: the default).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_tool_calls: Option<u32>,
+}
+
+impl AgentLimits {
+    /// The most steps may be.
+    pub const MAX_STEPS: u32 = 10_000;
+    /// The most model calls or tool calls may be.
+    pub const MAX_CALLS: u32 = 1_000;
+
+    pub fn is_empty(&self) -> bool {
+        self.max_steps.is_none() && self.max_llm_calls.is_none() && self.max_tool_calls.is_none()
+    }
+
+    /// What's wrong, if anything, in words for the user.
+    pub fn problem(&self) -> Option<String> {
+        for (n, what, most) in [
+            (self.max_steps, "steps", Self::MAX_STEPS),
+            (self.max_llm_calls, "model calls", Self::MAX_CALLS),
+            (self.max_tool_calls, "tool calls", Self::MAX_CALLS),
+        ] {
+            if let Some(n) = n
+                && !(1..=most).contains(&n)
+            {
+                return Some(format!("The most {what} in a run must be 1 to {most}."));
+            }
+        }
+        None
+    }
+
+    /// The limits a run of this agent has.
+    pub fn run_limits(&self) -> chummy_flow::RunLimits {
+        let d = chummy_flow::RunLimits::default();
+        chummy_flow::RunLimits {
+            max_steps: self.max_steps.unwrap_or(d.max_steps),
+            max_llm_calls: self.max_llm_calls.unwrap_or(d.max_llm_calls),
+            max_tool_calls: self.max_tool_calls.unwrap_or(d.max_tool_calls),
+        }
+    }
 }
 
 impl Agent {
@@ -88,4 +146,36 @@ pub struct AgentTool {
     /// It may use the internet (only for tools that ask for it; also needs
     /// Internet access in Security and Privacy).
     pub network: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agents_limits_are_its_runs_limits() {
+        let d = chummy_flow::RunLimits::default();
+        assert_eq!(
+            (d.max_steps, d.max_llm_calls, d.max_tool_calls),
+            (10_000, 300, 300)
+        );
+        let mine = AgentLimits {
+            max_llm_calls: Some(7),
+            ..Default::default()
+        };
+        let l = mine.run_limits();
+        assert_eq!(
+            (l.max_steps, l.max_llm_calls, l.max_tool_calls),
+            (10_000, 7, 300)
+        );
+        assert!(mine.problem().is_none() && AgentLimits::default().is_empty());
+        let bad = AgentLimits {
+            max_steps: Some(10_001),
+            ..mine
+        };
+        assert!(bad.problem().unwrap().contains("steps"));
+        // Saved only when set.
+        let json = serde_json::to_value(mine).unwrap();
+        assert_eq!(json, serde_json::json!({ "max_llm_calls": 7 }));
+    }
 }

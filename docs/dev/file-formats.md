@@ -24,7 +24,6 @@ file means exactly one thing.
   "version": 3,
   "name": "Simple chat",
   "description": "Answers each message with the recent conversation as context.",
-  "limits": { "max_steps": 200, "max_llm_calls": 20, "max_tool_calls": 20 },
   "blocks": [ … ],
   "links": [ … ],
   "functions": [ … ],
@@ -38,7 +37,6 @@ file means exactly one thing.
 | `version`     | number | yes      | Format version. This document describes `3`. Older files still load: version `1` had no comments, labels or notes, and before version `3` a model block (or Find tool call) without `tools` or `network` had none, so those files load with both set to `"off"`. Newer versions are refused, never guessed at. Chummy saves as `3`. |
 | `name`        | string | yes      | Display name. |
 | `description` | string | no       | Defaults to `""`. |
-| `limits`      | object | no       | Safety limits for one run (see below). |
 | `blocks`      | array  | yes      | The blocks. |
 | `links`       | array  | no       | The links. Defaults to `[]`. |
 | `functions`   | array  | no       | Block functions used in this loop (see below). Omitted when empty. |
@@ -46,15 +44,19 @@ file means exactly one thing.
 
 #### Limits
 
+A loop has no limits of its own: how long one run may go on is the
+agent's (`limits` on the agent, Settings → Agents → Limits). An agent that
+sets none gets the defaults:
+
 | Field           | Default | Range     | Meaning |
 |-----------------|---------|-----------|---------|
-| `max_steps`     | 200     | 1–10,000  | Most block runs in one run of the loop. |
-| `max_llm_calls` | 20      | 1–1,000   | Most model calls in one run of the loop, retries included. |
-| `max_tool_calls`| 20      | 1–1,000   | Most tool calls in one run of the loop. |
+| `max_steps`     | 10,000  | 1–10,000  | Most block runs in one run. |
+| `max_llm_calls` | 300     | 1–1,000   | Most model calls in one run, retries included. |
+| `max_tool_calls`| 300     | 1–1,000   | Most tool calls in one run. |
 
-Blocks inside functions count toward the same limits.
-
-A run that reaches either limit stops and reports it, so a cycle can't run forever.
+Blocks inside functions count toward the same limits. A run that reaches
+one stops and reports it, so a cycle can't run forever. A loop file with a
+`limits` field (from before v0.1.12) is refused as an unknown field.
 
 #### Block
 
@@ -117,7 +119,7 @@ optional. Notes, comments and labels never change what a loop does.
 - Ready blocks run **one at a time, first come, first served**, so a run is
   deterministic. The run ends when nothing is ready.
 - **Cycles are allowed.** A block runs again whenever its input queues refill.
-  Use a *Branch* to leave the cycle, and rely on `limits` as a backstop.
+  Use a *Branch* to leave the cycle, and rely on the agent's limits as a backstop.
 - The agent's reply is everything the *Reply* blocks produced, in order.
 - At the end, blocks still holding some but not all of their inputs are
   reported as *waiting*, which usually means a link is missing.
@@ -561,7 +563,7 @@ Chummy checks a loop when it's opened, edited, imported or run.
 **Errors** (the loop can't run): wrong `format` or `version`; bad or duplicate
 block ids; unknown block types; bad parameters or invalid regular expressions;
 links to missing blocks or ports; links between mismatched kinds; duplicate
-links; limits out of range; no starting block; a function that uses itself,
+links; no starting block; a function that uses itself,
 or whose inputs or outputs name missing ports.
 
 **Warnings** (the loop runs, probably not as intended): no *Reply* block; an
@@ -670,9 +672,10 @@ a function with comments, labels and notes, so it reads well in the editor.
    error* end the run as failed. If the report itself fails, the error is
    shown instead.
 
-The final answer goes to *Final chat output*, which ends the run. Limits
-are 10,000 steps, 400 model calls (most turns make a short *Decide what's
-next* call before *Work*) and 150 tool calls per run.
+The final answer goes to *Final chat output*, which ends the run. How
+long it may go on is the agent's limits (by default 10,000 steps, 300 model
+calls, since most turns make a short *Decide what's next* call before
+*Work*, and 300 tool calls per run).
 
 
 ## Tools
@@ -1084,7 +1087,7 @@ other versions aren't opened, so export the bundle again):
 | `permissions` | as in the app's settings |
 | `providers`, `default_provider` | model connections (never the built-in engine) |
 | `secrets` | by name, `provider:<id>` for a connection's key |
-| `agents` | `id`, `name`, `loop_id`, `model`, `tools` (by name: `{ "ask", "network" }`), `loop_config`, `model_options` |
+| `agents` | `id`, `name`, `loop_id`, `model`, `tools` (by name: `{ "ask", "network" }`), `loop_config`, `model_options`, `limits` (`{ "max_steps", "max_llm_calls", "max_tool_calls" }`: 1 to 10,000 steps, 1 to 1,000 calls; missing: 10,000 / 300 / 300) |
 | `loops` | the loops, by id: trusted because the bundle authenticates |
 | `jobs` | `chummy.job` documents |
 | `channels` | `terminal` (`enabled`, `approvals`); `list` (below; left out when empty) |

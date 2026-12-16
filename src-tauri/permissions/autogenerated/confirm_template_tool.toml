@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-confirm-template-tool"
+description = "Enables the confirm_template_tool command without any pre-configured scope."
+commands.allow = ["confirm_template_tool"]
+
+[[permission]]
+identifier = "deny-confirm-template-tool"
+description = "Denies the confirm_template_tool command without any pre-configured scope."
+commands.deny = ["confirm_template_tool"]

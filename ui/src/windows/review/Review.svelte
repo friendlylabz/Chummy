@@ -181,8 +181,6 @@
         <dl class="facts">
           <dt>Blocks</dt>
           <dd>{r.block_count}{r.function_count ? ` in ${r.function_count + 1} parts` : ""}</dd>
-          <dt>Limits per run</dt>
-          <dd>{r.max_llm_calls} model calls, {r.max_tool_calls} tool calls</dd>
           <dt>Fingerprint</dt>
           <dd class="print" data-selectable title={r.fingerprint}>{r.fingerprint.slice(0, 16)}…</dd>
         </dl>

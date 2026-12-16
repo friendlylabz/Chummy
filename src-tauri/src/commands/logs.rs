@@ -73,15 +73,28 @@ pub async fn search_runs(
     .map_err(|e| e.to_string())
 }
 
-/// Every entry of one run's log.
+/// One run's log: every entry, or with `recent` only what the chat shows.
 #[tauri::command]
-pub async fn read_run_log(state: State<'_, AppState>, run_id: String) -> CmdResult<Vec<Entry>> {
+pub async fn read_run_log(
+    state: State<'_, AppState>,
+    run_id: String,
+    recent: Option<bool>,
+) -> CmdResult<Vec<Entry>> {
     let root = state.run_logs.clone();
     let key = state.log_key(false).ok().flatten();
-    tauri::async_runtime::spawn_blocking(move || runs::read(&root, &run_id, key.as_ref()))
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "That run's log isn't there any more (logs are kept for 30 days).".into())
+    tauri::async_runtime::spawn_blocking(move || {
+        let all = runs::read(&root, &run_id, key.as_ref())?;
+        // The chat's Agent logs: only what it shows, so a long run's log
+        // isn't all sent to the window.
+        Some(if recent == Some(true) {
+            runs::recent(all, runs::CHAT_STEPS)
+        } else {
+            all
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| "That run's log isn't there any more (logs are kept for 30 days).".into())
 }
 
 /// Days with a system log, newest first.

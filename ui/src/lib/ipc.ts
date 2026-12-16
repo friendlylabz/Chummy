@@ -101,7 +101,21 @@ export interface Agent {
   loop_config?: Record<string, Overrides>;
   /** Changes to its model's settings; anything missing inherits the model's. */
   model_options?: ModelOverrides;
+  /** Its run limits; anything missing is the default. Loops have none. */
+  limits?: AgentLimits;
 }
+
+/** An agent's limits for one run (missing: `DEFAULT_LIMITS`). */
+export interface AgentLimits {
+  max_steps?: number;
+  max_llm_calls?: number;
+  max_tool_calls?: number;
+}
+
+/** A run's limits when its agent sets none (as Rust's `RunLimits::default`). */
+export const DEFAULT_LIMITS: Required<AgentLimits> = { max_steps: 10_000, max_llm_calls: 300, max_tool_calls: 300 };
+/** The most each may be (as Rust's `AgentLimits::MAX_STEPS` / `MAX_CALLS`). */
+export const LIMIT_MAX: Required<AgentLimits> = { max_steps: 10_000, max_llm_calls: 1_000, max_tool_calls: 1_000 };
 
 /** One tool switched on for an agent. */
 export interface AgentTool {
@@ -374,11 +388,6 @@ export interface Link {
   /** A short label shown on the path. */
   label?: string;
 }
-export interface RunLimits {
-  max_steps: number;
-  max_llm_calls: number;
-  max_tool_calls?: number;
-}
 export interface FunctionInput {
   name: string;
   label: string;
@@ -404,7 +413,6 @@ export interface LoopFile {
   version: number;
   name: string;
   description: string;
-  limits: RunLimits;
   blocks: Block[];
   links: Link[];
   functions?: FunctionDef[];
@@ -529,9 +537,6 @@ export interface LoopReview {
   fingerprint: string;
   block_count: number;
   function_count: number;
-  max_steps: number;
-  max_llm_calls: number;
-  max_tool_calls: number;
   blocks: ReviewBlock[];
   flags: ReviewFlag[];
   capabilities: ReviewCapability[];
@@ -1254,14 +1259,24 @@ export const commands = {
   setActiveAgent: (id: string) => call<void>("set_active_agent", { id }),
   /** Saves an agent's tool switchboard; returns what was saved (less where a
    *  confirmation was declined). */
-  setAgentAccess: (agentId: string, tools: Record<string, AgentTool>) =>
-    call<Record<string, AgentTool>>("set_agent_access", { agentId, tools }, () => tools),
+  setAgentAccess: (agentId: string, tools: Record<string, AgentTool>, approvals: string[] = []) =>
+    call<Record<string, AgentTool>>("set_agent_access", { agentId, tools, approvals }, () => tools),
+  /** For an agent being created: asks for what changing one tool's switches
+   *  needs, when the switch is flipped. Returns what may be kept (null:
+   *  leave it off) and approvals for `setAgentAccess` once it's created. */
+  confirmTemplateTool: (agentName: string, workspace: string | null, tool: string, had: AgentTool | null, want: AgentTool) =>
+    call<{ tool: AgentTool | null; approvals: string[] }>(
+      "confirm_template_tool",
+      { change: { agent_name: agentName, workspace, tool, had, want } },
+      () => ({ tool: want, approvals: [] }),
+    ),
   agentLoopConfig: (agentId: string) => call<AgentLoopConfig>("agent_loop_config", { agentId }),
   setAgentBlockConfig: (agentId: string, block: string, params: Record<string, unknown> | null) =>
     call<void>("set_agent_block_config", { agentId, block, params }),
   /** Saves an agent's changes to its model's settings (`{}`: inherit all). */
   setAgentModelOptions: (agentId: string, options: ModelOverrides) =>
     call<void>("set_agent_model_options", { agentId, options }),
+  setAgentLimits: (agentId: string, limits: AgentLimits) => call<void>("set_agent_limits", { agentId, limits }),
   exportAgentLoopConfig: (agentId: string) =>
     call<boolean>("export_agent_loop_config", { agentId }, () => false),
   importAgentLoopConfig: (agentId: string) =>
@@ -1320,7 +1335,8 @@ export const commands = {
   discardPaused: (agentId: string, chatId: string) => call<boolean>("discard_paused", { agentId, chatId }),
   listPaused: () => call<PausedInfo[]>("list_paused", undefined, () => []),
   searchRuns: (query: RunQuery) => call<RunListItem[]>("search_runs", { query }, () => []),
-  readRunLog: (runId: string) => call<LogEntry[]>("read_run_log", { runId }, () => []),
+  /** A run's log; with `recent`, only what the chat shows (see `CHAT_STEPS`). */
+  readRunLog: (runId: string, recent = false) => call<LogEntry[]>("read_run_log", { runId, recent }, () => []),
   systemLogDays: () => call<string[]>("system_log_days", undefined, () => []),
   readSystemLog: (day: string) => call<SysEntry[]>("read_system_log", { day }, () => []),
   revealLogs: () => call<void>("reveal_logs"),

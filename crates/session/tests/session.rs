@@ -220,6 +220,7 @@ fn platform(loop_file: LoopFile) -> TestPlatform {
         tools: Default::default(),
         loop_config: Default::default(),
         model_options: Default::default(),
+        limits: Default::default(),
     };
     TestPlatform(Arc::new(Inner {
         session: Session::new(Arc::new(UsageLedger::open(&dir.path().join("usage.json")))),

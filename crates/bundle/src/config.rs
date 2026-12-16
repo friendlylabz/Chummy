@@ -108,6 +108,8 @@ pub struct BundleAgent {
     pub loop_config: BTreeMap<String, chummy_flow::Overrides>,
     #[serde(default, skip_serializing_if = "chummy_llm::ModelOverrides::is_empty")]
     pub model_options: chummy_llm::ModelOverrides,
+    #[serde(default, skip_serializing_if = "chummy_agent::AgentLimits::is_empty")]
+    pub limits: chummy_agent::AgentLimits,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

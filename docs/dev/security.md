@@ -627,8 +627,13 @@ Fixed:
   consent. A yes is remembered for that connection and server until Chummy
   quits.
 - **Per-block tools are disable-only** (see Tool switches above).
-- **Turning off "Ask first"** for a risky tool (one that writes
-  files, runs commands or goes online) needs a native confirmation.
+- **Turning off "Ask first"** for any tool needs a native confirmation
+  (worded more strongly for a potentially unsafe tool, or one that goes
+  online). Every switchboard confirmation comes when the switch is flipped,
+  also for an agent being created: `confirm_template_tool` asks then and
+  hands back one-time approvals (random ids kept in Rust for an hour, for
+  that window and that tool and kind of change) that `set_agent_access`
+  uses instead of asking again at **Create agent**. Without one, it asks.
 - **Workspaces stay the agent's to change.** Choosing a folder now warns
   that files the agent writes come from a model and should be checked
   before being opened, run or shared outside Chummy, especially scripts,
@@ -736,7 +741,8 @@ the loop without running it:
   its text, a model connection the loop chose, messages forged as the model's
   or a tool's, writing its own text into the folder, a block
   that acts named like another type, blocks it couldn't read, too large to
-  check. Notes: paths it names itself, forced tool calls, high limits.
+  check. Notes: paths it names itself, forced tool calls. (Loops have no limits
+  of their own any more: they're the agent's.)
   Deliberately *not* flagged, because ordinary loops do them: prompts in
   general, models reading files or history and then calling tools, writing a
   model's answers, questions, memory, cycles, the internet being possible. A
@@ -774,7 +780,7 @@ the loop without running it:
   main window only.
 - The Chummy assistant's *Decide what's next* call is an ordinary model
   call inside the loop (no tools, counted in the daily budget and the
-  loop's limits), so the "your model, your call" rule holds. Its step goes
+  agent's limits), so the "your model, your call" rule holds. Its step goes
   back to Work as `{{next}}` (system message and the Reminder sent last),
   which a prompt injection in tool results could steer; that's no more
   than the model reading those results directly, and tool permissions and
