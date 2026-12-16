@@ -3,7 +3,7 @@
  * streams `run:*` events; this keeps per-run block states and live text.
  */
 import { commands, events, type BlockState, type LogEntry, type Progress, type RunInfo, type RunOutcome } from "$lib/ipc";
-import { entryOf } from "$lib/logs";
+import { CHAT_STEPS, entryOf, inChat } from "$lib/logs";
 
 export interface RunView {
   info: RunInfo;
@@ -23,8 +23,9 @@ export interface RunView {
   outcome: RunOutcome | null;
   /** A block is waiting for the user. */
   waitingForYou: boolean;
-  /** What the run's log has recorded so far (steps, model calls, tools…). */
-  entries: LogEntry[];
+  /** How many entries the chat's Agent logs have had so far: read it to
+   *  follow them, and `runs.recent(id)` for the entries themselves. */
+  logged: number;
   /** When the run started, in Unix ms (for the live timer). */
   startedMs: number;
   /** What its Pane output blocks have shown, newest first (at most PANE_LINES). */
@@ -76,6 +77,27 @@ class RunsStore {
   private seenSince = new Map<string, Set<string>>();
   /** Runs' latest figures not shown yet. */
   private newProgress = new Map<string, Progress>();
+  /** Each run's last `CHAT_STEPS` entries the chat shows, oldest first. Not
+   *  reactive on purpose (a long run logs thousands of entries, and deep
+   *  state made every one costly): `logged` says when it changed. */
+  private logs = new Map<string, LogEntry[]>();
+
+  /** A run's last entries the chat shows, oldest first. Reading it follows
+   *  them (through `logged`); it's the same array as it grows. */
+  recent(runId: string): LogEntry[] {
+    void this.runs[runId]?.logged;
+    return this.logs.get(runId) ?? [];
+  }
+
+  private log(r: RunView, entry: LogEntry) {
+    if (!inChat(entry)) return;
+    const id = r.info.run_id;
+    const list = this.logs.get(id) ?? [];
+    list.push(entry);
+    if (list.length > CHAT_STEPS) list.splice(0, list.length - CHAT_STEPS);
+    this.logs.set(id, list);
+    r.logged++;
+  }
 
   /** Shows the runs' latest figures. */
   private showProgress() {
@@ -113,7 +135,7 @@ class RunsStore {
         return;
       }
       const entry = entryOf(event);
-      if (entry) r.entries.push(entry);
+      if (entry) this.log(r, entry);
       switch (event.type) {
         case "block_state":
           r.blocks[event.block] = event.state;
@@ -173,7 +195,13 @@ class RunsStore {
       this.showProgress();
       r.current = null;
       // Keep finished runs briefly so views can show the result.
-      setTimeout(() => delete this.runs[run_id], r.info.source === "test" ? 600_000 : 1500);
+      setTimeout(
+        () => {
+          delete this.runs[run_id];
+          this.logs.delete(run_id);
+        },
+        r.info.source === "test" ? 600_000 : 1500,
+      );
     });
     // Only now that events come in: anything after this is in them.
     if (live) await Promise.all(going.map((info) => this.catchUp(info.run_id)));
@@ -188,7 +216,7 @@ class RunsStore {
   private async catchUp(runId: string) {
     const [now, log] = await Promise.all([
       commands.runLive(runId).catch(() => null),
-      commands.readRunLog(runId).catch(() => null),
+      commands.readRunLog(runId, true).catch(() => null),
     ]);
     const r = this.runs[runId];
     const seen = this.seenSince.get(runId) ?? new Set<string>();
@@ -213,7 +241,12 @@ class RunsStore {
         r.activity.push({ kind: "notice", block: now.block ?? "", text: "Waiting for your answer…" });
       }
     }
-    if (log && log.length >= r.entries.length) r.entries = log;
+    // Rust's copy has everything logged up to when it was read.
+    const logged = log?.filter(inChat) ?? [];
+    if (logged.length && logged.length >= (this.logs.get(runId)?.length ?? 0)) {
+      this.logs.set(runId, logged.slice(-CHAT_STEPS));
+      r.logged++;
+    }
   }
 
   private add(info: RunInfo, startedMs: number) {
@@ -228,7 +261,7 @@ class RunsStore {
       activity: [],
       outcome: null,
       waitingForYou: false,
-      entries: [],
+      logged: 0,
       // A resumed run's timer goes on from where it paused.
       startedMs: startedMs - (info.resumed_ms ?? 0),
       pane: [],

@@ -3,26 +3,28 @@
    * A run's log as a timeline: every block step with its inputs and outputs,
    * every model call, tool call, question, notice and reply. Rows open to
    * show the full text. Search, filter by kind, and sort.
+   *
+   * With `recent` (the chat's Agent logs): only the last `recent` model
+   * calls, tools, questions and notices, newest first, with no search,
+   * filters or sorting, so a long run stays light.
    */
   import { onMount } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import type { BlockInfo, Category, LogEntry, LoggedValue } from "$lib/ipc";
   import { categoryColor, categoryLabel } from "$lib/blocks";
-  import { blockCatalog, groupLabel, offset, seconds, timeline, type Group, type Item } from "$lib/logs";
+  import { blockCatalog, chatGroups, groupLabel, offset, seconds, timeline, type Group, type Item } from "$lib/logs";
   import Icon, { type IconName } from "./Icon.svelte";
 
   let {
     entries,
-    compact = false,
-    groups: initialGroups,
-    sort: initialSort = "order",
+    recent = 0,
+    start: runStart,
   }: {
     entries: LogEntry[];
-    /** Smaller, for the chat. */
-    compact?: boolean;
-    /** Kinds shown at first. Default: everything. */
-    groups?: Group[];
-    /** How rows are sorted at first. Default: in order (oldest first). */
-    sort?: "order" | "newest" | "slowest";
+    /** The chat's view: only the last this many steps it shows (see above). */
+    recent?: number;
+    /** When the run started, Unix ms (else its log says). */
+    start?: number;
   } = $props();
 
   let catalog = $state<BlockInfo[]>([]);
@@ -32,17 +34,19 @@
 
   const allGroups: Group[] = ["model", "tools", "you", "replies", "notices", "blocks"];
   // svelte-ignore state_referenced_locally
-  let shown = $state<Group[]>(initialGroups ?? allGroups);
+  let shown = $state<Group[]>(recent ? chatGroups : allGroups);
   let query = $state("");
   let category = $state<Category | "">("");
   let failuresOnly = $state(false);
   // svelte-ignore state_referenced_locally
-  let sort = $state<"order" | "newest" | "slowest">(initialSort);
-  let open = $state<Record<number, boolean>>({});
-  let limit = $state(300);
+  let sort = $state<"order" | "newest" | "slowest">(recent ? "newest" : "order");
+  /** Rows opened, by their entry (rows keep it as the chat's list moves). */
+  const open = new SvelteSet<LogEntry>();
+  // svelte-ignore state_referenced_locally
+  let limit = $state(recent || 300);
 
   const t = $derived(timeline(entries, catalog));
-  const start = $derived(t.header?.started_at ?? t.items[0]?.at ?? 0);
+  const start = $derived(runStart ?? t.header?.started_at ?? t.items[0]?.at ?? 0);
   const counts = $derived.by(() => {
     const c: Record<string, number> = {};
     for (const i of t.items) c[i.group] = (c[i.group] ?? 0) + 1;
@@ -85,7 +89,12 @@
     shown = [g];
   }
   function expandAll(on: boolean) {
-    open = on ? Object.fromEntries(visible.map((i) => [i.i, true])) : {};
+    open.clear();
+    if (on) for (const i of visible) open.add(i.entry);
+  }
+  function flip(e: LogEntry) {
+    if (open.has(e)) open.delete(e);
+    else open.add(e);
   }
 
   const icon: Record<Group, IconName> = {
@@ -125,7 +134,8 @@
   </div>
 {/snippet}
 
-<div class="timeline" class:compact>
+<div class="timeline" class:compact={!!recent}>
+  {#if !recent}
   <div class="bar">
     <div class="search">
       <Icon name="search" size={14} />
@@ -167,6 +177,7 @@
       <button type="button" class="link" onclick={() => expandAll(false)}>Close all</button>
     </span>
   </div>
+  {/if}
 
   {#if t.unreadable}
     <div class="locked" role="alert">
@@ -174,13 +185,19 @@
       <span>{t.unreadable.lines} line{t.unreadable.lines === 1 ? "" : "s"} can't be read. {t.unreadable.reason}</span>
     </div>
   {/if}
-  <div class="count">{countLine}</div>
+  {#if recent}
+    <div class="count">
+      Newest first, the last {recent} at most · block steps and the whole log are in Logs
+    </div>
+  {:else}
+    <div class="count">{countLine}</div>
+  {/if}
 
   <ol class="rows">
-    {#each visible as i (i.i)}
+    {#each visible as i (i.entry)}
       {@const e = i.entry}
-      <li class="row" class:failed={i.failed} class:open={open[i.i]} style:--depth={sort === "slowest" ? 0 : i.depth}>
-        <button type="button" class="row-head" aria-expanded={!!open[i.i]} onclick={() => (open[i.i] = !open[i.i])}>
+      <li class="row" class:failed={i.failed} class:open={open.has(e)} style:--depth={sort === "slowest" ? 0 : i.depth}>
+        <button type="button" class="row-head" aria-expanded={open.has(e)} onclick={() => flip(e)}>
           <span class="time">{offset(i.at, start)}</span>
           <span class="dot" style:background={dotColor(i)}></span>
           <span class="title">{i.title}</span>
@@ -192,7 +209,7 @@
           {#if i.ms != null}<span class="ms">{seconds(i.ms)}</span>{/if}
           {#if e.type === "step" && e.status !== "done"}<span class="badge {e.status}">{e.status}</span>{/if}
         </button>
-        {#if open[i.i]}
+        {#if open.has(e)}
           <div class="detail">
             {#if e.type === "step"}
               <div class="facts">
@@ -255,7 +272,7 @@
       <li class="none">{t.items.length ? "Nothing matches these filters." : "Nothing was logged yet."}</li>
     {/each}
   </ol>
-  {#if filtered.length > limit}
+  {#if !recent && filtered.length > limit}
     <button type="button" class="more" onclick={() => (limit += 300)}>Show {Math.min(300, filtered.length - limit)} more</button>
   {/if}
 </div>

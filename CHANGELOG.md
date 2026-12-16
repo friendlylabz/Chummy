@@ -9,6 +9,24 @@ the version (`## v0.1.5`) in the commit you tag. Keep each line short and
 about what people notice; `scripts/release-notes.mjs v0.1.5` shows what the
 release will say.
 
+## Unreleased
+
+- **Agent logs in chat stay quick on long runs.** They show only the last
+  100 steps (model calls, tools, questions, notices), newest first: a new
+  step comes in at the top and the oldest drops off the end. No search,
+  filters, block steps or "Open all" there any more; **Open in Logs** has
+  the whole run with all of them. The chat no longer keeps a running copy
+  of the whole log, and a finished run's Agent logs read only those steps.
+- **Per-agent limits.** Settings → Agents → **Limits** sets the most model
+  calls and tool calls one run of an agent may make, in place of its
+  loop's (which stay the default). Kept in chummyd's configuration too.
+- **Fixed: the tool switchboard.** While creating an agent, switches asked
+  for their confirmations only at **Create agent**, and a potentially
+  unsafe tool's **Ask first** turned off there was switched back on. Now
+  every switch asks when it's flipped, the answers carry over to Create
+  agent, and turning **Ask first** off asks for every tool (not only
+  potentially unsafe ones).
+
 ## v0.1.11
 
 - **Fixed: llama.cpp's context length.** Chummy took the length the model

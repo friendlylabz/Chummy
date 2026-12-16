@@ -46,6 +46,59 @@ pub struct Agent {
     /// model block's own setting still wins.
     #[serde(default, skip_serializing_if = "chummy_llm::ModelOverrides::is_empty")]
     pub model_options: chummy_llm::ModelOverrides,
+    /// This agent's own run limits (model calls, tool calls); anything not
+    /// set is the loop's.
+    #[serde(default, skip_serializing_if = "AgentLimits::is_empty")]
+    pub limits: AgentLimits,
+}
+
+/// An agent's own limits for one run, in place of its loop's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AgentLimits {
+    /// Most model calls in one run (`None`: the loop's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_llm_calls: Option<u32>,
+    /// Most tool calls in one run (`None`: the loop's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_tool_calls: Option<u32>,
+}
+
+impl AgentLimits {
+    /// The most either may be (as in a loop file).
+    pub const MAX: u32 = 1_000;
+
+    pub fn is_empty(&self) -> bool {
+        self.max_llm_calls.is_none() && self.max_tool_calls.is_none()
+    }
+
+    /// What's wrong, if anything, in words for the user.
+    pub fn problem(&self) -> Option<String> {
+        for (n, what) in [
+            (self.max_llm_calls, "model calls"),
+            (self.max_tool_calls, "tool calls"),
+        ] {
+            if let Some(n) = n
+                && !(1..=Self::MAX).contains(&n)
+            {
+                return Some(format!(
+                    "The most {what} in a run must be 1 to {}.",
+                    Self::MAX
+                ));
+            }
+        }
+        None
+    }
+
+    /// Puts these in place of the loop's limits.
+    pub fn apply(&self, limits: &mut chummy_flow::RunLimits) {
+        if let Some(n) = self.max_llm_calls {
+            limits.max_llm_calls = n;
+        }
+        if let Some(n) = self.max_tool_calls {
+            limits.max_tool_calls = n;
+        }
+    }
 }
 
 impl Agent {
@@ -88,4 +141,30 @@ pub struct AgentTool {
     /// It may use the internet (only for tools that ask for it; also needs
     /// Internet access in Security and Privacy).
     pub network: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agents_limits_replace_its_loops() {
+        let mut l = chummy_flow::RunLimits::default();
+        let loop_tools = l.max_tool_calls;
+        let mine = AgentLimits {
+            max_llm_calls: Some(7),
+            max_tool_calls: None,
+        };
+        mine.apply(&mut l);
+        assert_eq!((l.max_llm_calls, l.max_tool_calls), (7, loop_tools));
+        assert!(mine.problem().is_none() && AgentLimits::default().is_empty());
+        let bad = AgentLimits {
+            max_tool_calls: Some(0),
+            ..mine
+        };
+        assert!(bad.problem().unwrap().contains("tool calls"));
+        // Saved only when set.
+        let json = serde_json::to_value(mine).unwrap();
+        assert_eq!(json, serde_json::json!({ "max_llm_calls": 7 }));
+    }
 }

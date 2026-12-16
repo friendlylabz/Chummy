@@ -68,6 +68,7 @@ fn setup(url: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
         tools: Default::default(),
         loop_config: Default::default(),
         model_options: Default::default(),
+        limits: Default::default(),
     });
     c.channels.list.push(
         serde_json::from_value(json!({

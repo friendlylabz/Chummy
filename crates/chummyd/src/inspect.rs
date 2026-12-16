@@ -246,6 +246,7 @@ mod tests {
             .into(),
             loop_config: Default::default(),
             model_options: Default::default(),
+            limits: Default::default(),
         });
         c.permissions.tools = true;
         c.permissions.network = true;

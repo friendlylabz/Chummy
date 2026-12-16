@@ -67,6 +67,8 @@
     "allow-remove-channel-person",
     "allow-set-agent-block-config",
     "allow-set-agent-model-options",
+    "allow-set-agent-limits",
+    "allow-confirm-template-tool",
     "allow-export-agent-loop-config",
     "allow-import-agent-loop-config",
     "allow-usage-today",

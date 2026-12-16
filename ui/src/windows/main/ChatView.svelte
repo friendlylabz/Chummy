@@ -342,7 +342,13 @@
             <Button variant="ghost" icon="stop" onclick={() => commands.stopRun(r.info.run_id)}>Stop</Button>
           </div>
           {#if r.streaming && !r.waitingForYou}<div class="stream">{r.streaming.slice(-600)}</div>{/if}
-          <MessageSteps runId={r.info.run_id} live={r.entries} summary={liveSummary} />
+          <MessageSteps
+            runId={r.info.run_id}
+            live={runs.recent(r.info.run_id)}
+            liveKey={r.logged}
+            start={r.startedMs}
+            summary={liveSummary}
+          />
     {/snippet}
 
     {#if run && !continuing}

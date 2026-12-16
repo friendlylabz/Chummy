@@ -404,6 +404,12 @@ pub fn log_changes(old: &Settings, new: &Settings) {
                 for change in tool_changes(&prev.tools, &agent.tools) {
                     changes.push((change.0, format!("Agent {}: {}", agent.name, change.1)));
                 }
+                if prev.limits != agent.limits {
+                    changes.push((
+                        Level::Info,
+                        format!("Agent {}'s run limits changed", agent.name),
+                    ));
+                }
                 if prev.model_options != agent.model_options {
                     changes.push((
                         Level::Info,

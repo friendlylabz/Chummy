@@ -117,6 +117,8 @@ fn main() {
             "agent_loop_config",
             "set_agent_block_config",
             "set_agent_model_options",
+            "set_agent_limits",
+            "confirm_template_tool",
             "export_agent_loop_config",
             "import_agent_loop_config",
             "usage_today",

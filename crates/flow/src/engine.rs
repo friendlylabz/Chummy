@@ -1583,7 +1583,7 @@ impl<'a, H: Host> Runner<'a, H> {
                 for call in calls {
                     if self.tool_calls >= self.file.limits.max_tool_calls {
                         return Err(Stop::Limit(format!(
-                            "Stopped after {} tool calls, the loop's limit.",
+                            "Stopped after {} tool calls, the most allowed in one run.",
                             self.file.limits.max_tool_calls
                         ))
                         .into());
@@ -2397,7 +2397,7 @@ impl<'a, H: Host> Runner<'a, H> {
                 .await?;
             if self.llm_calls >= self.file.limits.max_llm_calls {
                 return Err(Stop::Limit(format!(
-                    "Stopped after {} model calls, the loop's limit.",
+                    "Stopped after {} model calls, the most allowed in one run.",
                     self.file.limits.max_llm_calls
                 ))
                 .into());

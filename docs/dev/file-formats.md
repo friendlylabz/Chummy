@@ -1084,7 +1084,7 @@ other versions aren't opened, so export the bundle again):
 | `permissions` | as in the app's settings |
 | `providers`, `default_provider` | model connections (never the built-in engine) |
 | `secrets` | by name, `provider:<id>` for a connection's key |
-| `agents` | `id`, `name`, `loop_id`, `model`, `tools` (by name: `{ "ask", "network" }`), `loop_config`, `model_options` |
+| `agents` | `id`, `name`, `loop_id`, `model`, `tools` (by name: `{ "ask", "network" }`), `loop_config`, `model_options`, `limits` (`{ "max_llm_calls", "max_tool_calls" }`, each 1 to 1,000; missing: the loop's) |
 | `loops` | the loops, by id: trusted because the bundle authenticates |
 | `jobs` | `chummy.job` documents |
 | `channels` | `terminal` (`enabled`, `approvals`); `list` (below; left out when empty) |

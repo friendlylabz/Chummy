@@ -627,8 +627,13 @@ Fixed:
   consent. A yes is remembered for that connection and server until Chummy
   quits.
 - **Per-block tools are disable-only** (see Tool switches above).
-- **Turning off "Ask first"** for a risky tool (one that writes
-  files, runs commands or goes online) needs a native confirmation.
+- **Turning off "Ask first"** for any tool needs a native confirmation
+  (worded more strongly for a potentially unsafe tool, or one that goes
+  online). Every switchboard confirmation comes when the switch is flipped,
+  also for an agent being created: `confirm_template_tool` asks then and
+  hands back one-time approvals (random ids kept in Rust for an hour, for
+  that window and that tool and kind of change) that `set_agent_access`
+  uses instead of asking again at **Create agent**. Without one, it asks.
 - **Workspaces stay the agent's to change.** Choosing a folder now warns
   that files the agent writes come from a model and should be checked
   before being opened, run or shared outside Chummy, especially scripts,

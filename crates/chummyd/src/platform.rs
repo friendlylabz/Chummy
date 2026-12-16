@@ -55,6 +55,7 @@ impl DaemonConfig {
                     tools: a.tools.clone(),
                     loop_config: a.loop_config.clone(),
                     model_options: a.model_options.clone(),
+                    limits: a.limits,
                 })
                 .collect(),
             providers: c.providers.clone(),

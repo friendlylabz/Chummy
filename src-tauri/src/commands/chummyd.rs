@@ -292,6 +292,7 @@ fn build(state: &AppState, d: &Draft) -> Result<Config, String> {
             tools: a.tools.clone(),
             loop_config: a.loop_config.clone(),
             model_options: a.model_options.clone(),
+            limits: a.limits,
         });
     }
     for job in jobs_here(state)

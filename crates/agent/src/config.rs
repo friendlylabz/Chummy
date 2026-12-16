@@ -150,6 +150,7 @@ mod tests {
             .into(),
             loop_config: Default::default(),
             model_options: Default::default(),
+            limits: Default::default(),
         }
     }
 

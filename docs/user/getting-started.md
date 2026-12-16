@@ -83,11 +83,12 @@ unsafe* ask before each use unless you change that.
   your notes, and how it ended. Under it: how long the run took, then model calls, tool
   calls, steps, tokens used, how full the context is, and today's use of
   the model's daily limit.
-- **Agent logs** opens the run's log right there: model answers and
-  reasoning, tool calls and results, questions and notices, **newest at
-  the top** (switch to *In order* to read it from the start). Block steps
-  are hidden at first; click the **Block steps** chip to see every block
-  the loop ran. **Open in Logs** shows the same run in the Logs window.
+- **Agent logs** opens the run's last 100 steps right there: model answers
+  and reasoning, tool calls and results, questions and notices, **newest
+  at the top**. While the run works, each new step comes in at the top and
+  the oldest drops off the end, so a long run stays quick. Click a step to
+  read it in full. **Open in Logs** shows the whole run in the Logs window,
+  with every block step, search, filters and sorting.
 - If an agent asks you something, answer in the message box. Tool
   approvals show as a card with **Allow** / **Don't allow**.
 - In the **Sessions** panel, each running chat has a text button: click it

@@ -100,7 +100,9 @@ pub fn prepare<P: Platform>(
         }
     };
     // The agent's own block settings (Agent Loop Configuration).
-    let (file, _missing) = original.with_overrides(&agent.overrides(id));
+    let (mut file, _missing) = original.with_overrides(&agent.overrides(id));
+    // And its own limits (Settings → Agents → Limits).
+    agent.limits.apply(&mut file.limits);
     let analysis = analyze(&file);
     if let Some(e) = analysis
         .issues

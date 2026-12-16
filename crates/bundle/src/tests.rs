@@ -38,6 +38,7 @@ fn config() -> Config {
         tools: Default::default(),
         loop_config: Default::default(),
         model_options: Default::default(),
+        limits: Default::default(),
     });
     c.channels.terminal.enabled = true;
     c
