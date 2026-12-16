@@ -9,7 +9,9 @@ the version (`## v0.1.5`) in the commit you tag. Keep each line short and
 about what people notice; `scripts/release-notes.mjs v0.1.5` shows what the
 release will say.
 
-## Unreleased
+## UNRELEASED
+
+## v0.1.12
 
 - **Agent logs in chat stay quick on long runs.** They show only the last
   100 steps (model calls, tools, questions, notices), newest first: a new
