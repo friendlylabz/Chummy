@@ -36,8 +36,10 @@ folder it can see). Everything below can be set while you create it, before
   settings**) still wins.
 - **Limits**: the most **model calls**, **tool calls** and **steps** one
   run of this agent may make, whatever its loop (loops have no limits of
-  their own). Leave a box empty for the default: 300 model calls, 300 tool
-  calls, 10,000 steps. A run that reaches one stops and says so.
+  their own). Leave a box empty for the default (300 model calls, 300 tool
+  calls, 10,000 steps), or enter **-1** for no limit; there's no upper
+  bound. A run that reaches one stops and says so; a run with no limit
+  goes on until it finishes or you stop it.
 - **Agent Loop Configuration**: change any block's settings for this agent
   only, without changing the loop. Export and import these as
   `chummy.loopconfig` files.

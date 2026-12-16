@@ -22,7 +22,7 @@ release will say.
 - **Limits are per agent, not per loop.** Settings → Agents → **Limits**
   sets the most model calls, tool calls and steps one run of an agent may
   make; empty boxes use the defaults (300 model calls, 300 tool calls,
-  10,000 steps). Kept in chummyd's configuration too. **Breaking:** loop
+  10,000 steps), there's no upper bound, and -1 means no limit. Kept in chummyd's configuration too. **Breaking:** loop
   files no longer have `limits` (the loop editor's limit boxes are gone),
   and a loop file that still has them is refused.
 - **Fixed: the tool switchboard.** While creating an agent, switches asked

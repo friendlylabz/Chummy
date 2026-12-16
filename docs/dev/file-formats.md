@@ -45,14 +45,15 @@ file means exactly one thing.
 #### Limits
 
 A loop has no limits of its own: how long one run may go on is the
-agent's (`limits` on the agent, Settings → Agents → Limits). An agent that
+agent's (`limits` on the agent, Settings → Agents → Limits). Each is a
+whole number from 1 to 4,294,967,295, or `-1` for no limit. An agent that
 sets none gets the defaults:
 
-| Field           | Default | Range     | Meaning |
-|-----------------|---------|-----------|---------|
-| `max_steps`     | 10,000  | 1–10,000  | Most block runs in one run. |
-| `max_llm_calls` | 300     | 1–1,000   | Most model calls in one run, retries included. |
-| `max_tool_calls`| 300     | 1–1,000   | Most tool calls in one run. |
+| Field           | Default | Meaning |
+|-----------------|---------|---------|
+| `max_steps`     | 10,000  | Most block runs in one run. |
+| `max_llm_calls` | 300     | Most model calls in one run, retries included. |
+| `max_tool_calls`| 300     | Most tool calls in one run. |
 
 Blocks inside functions count toward the same limits. A run that reaches
 one stops and reports it, so a cycle can't run forever. A loop file with a
@@ -1087,7 +1088,7 @@ other versions aren't opened, so export the bundle again):
 | `permissions` | as in the app's settings |
 | `providers`, `default_provider` | model connections (never the built-in engine) |
 | `secrets` | by name, `provider:<id>` for a connection's key |
-| `agents` | `id`, `name`, `loop_id`, `model`, `tools` (by name: `{ "ask", "network" }`), `loop_config`, `model_options`, `limits` (`{ "max_steps", "max_llm_calls", "max_tool_calls" }`: 1 to 10,000 steps, 1 to 1,000 calls; missing: 10,000 / 300 / 300) |
+| `agents` | `id`, `name`, `loop_id`, `model`, `tools` (by name: `{ "ask", "network" }`), `loop_config`, `model_options`, `limits` (`{ "max_steps", "max_llm_calls", "max_tool_calls" }`: each 1 up, or -1 for no limit; missing: 10,000 / 300 / 300) |
 | `loops` | the loops, by id: trusted because the bundle authenticates |
 | `jobs` | `chummy.job` documents |
 | `channels` | `terminal` (`enabled`, `approvals`); `list` (below; left out when empty) |
