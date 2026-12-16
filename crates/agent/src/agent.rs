@@ -46,57 +46,62 @@ pub struct Agent {
     /// model block's own setting still wins.
     #[serde(default, skip_serializing_if = "chummy_llm::ModelOverrides::is_empty")]
     pub model_options: chummy_llm::ModelOverrides,
-    /// This agent's own run limits (model calls, tool calls); anything not
-    /// set is the loop's.
+    /// This agent's run limits (steps, model calls, tool calls); anything
+    /// not set is the default. Loops have none of their own.
     #[serde(default, skip_serializing_if = "AgentLimits::is_empty")]
     pub limits: AgentLimits,
 }
 
-/// An agent's own limits for one run, in place of its loop's.
+/// An agent's limits for one run. Loops have none of their own: every run
+/// of the agent has these, and anything not set is the default
+/// ([`chummy_flow::RunLimits::default`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AgentLimits {
-    /// Most model calls in one run (`None`: the loop's).
+    /// Most block steps in one run (`None`: the default).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_steps: Option<u32>,
+    /// Most model calls in one run (`None`: the default).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_llm_calls: Option<u32>,
-    /// Most tool calls in one run (`None`: the loop's).
+    /// Most tool calls in one run (`None`: the default).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_tool_calls: Option<u32>,
 }
 
 impl AgentLimits {
-    /// The most either may be (as in a loop file).
-    pub const MAX: u32 = 1_000;
+    /// The most steps may be.
+    pub const MAX_STEPS: u32 = 10_000;
+    /// The most model calls or tool calls may be.
+    pub const MAX_CALLS: u32 = 1_000;
 
     pub fn is_empty(&self) -> bool {
-        self.max_llm_calls.is_none() && self.max_tool_calls.is_none()
+        self.max_steps.is_none() && self.max_llm_calls.is_none() && self.max_tool_calls.is_none()
     }
 
     /// What's wrong, if anything, in words for the user.
     pub fn problem(&self) -> Option<String> {
-        for (n, what) in [
-            (self.max_llm_calls, "model calls"),
-            (self.max_tool_calls, "tool calls"),
+        for (n, what, most) in [
+            (self.max_steps, "steps", Self::MAX_STEPS),
+            (self.max_llm_calls, "model calls", Self::MAX_CALLS),
+            (self.max_tool_calls, "tool calls", Self::MAX_CALLS),
         ] {
             if let Some(n) = n
-                && !(1..=Self::MAX).contains(&n)
+                && !(1..=most).contains(&n)
             {
-                return Some(format!(
-                    "The most {what} in a run must be 1 to {}.",
-                    Self::MAX
-                ));
+                return Some(format!("The most {what} in a run must be 1 to {most}."));
             }
         }
         None
     }
 
-    /// Puts these in place of the loop's limits.
-    pub fn apply(&self, limits: &mut chummy_flow::RunLimits) {
-        if let Some(n) = self.max_llm_calls {
-            limits.max_llm_calls = n;
-        }
-        if let Some(n) = self.max_tool_calls {
-            limits.max_tool_calls = n;
+    /// The limits a run of this agent has.
+    pub fn run_limits(&self) -> chummy_flow::RunLimits {
+        let d = chummy_flow::RunLimits::default();
+        chummy_flow::RunLimits {
+            max_steps: self.max_steps.unwrap_or(d.max_steps),
+            max_llm_calls: self.max_llm_calls.unwrap_or(d.max_llm_calls),
+            max_tool_calls: self.max_tool_calls.unwrap_or(d.max_tool_calls),
         }
     }
 }
@@ -148,21 +153,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_agents_limits_replace_its_loops() {
-        let mut l = chummy_flow::RunLimits::default();
-        let loop_tools = l.max_tool_calls;
+    fn an_agents_limits_are_its_runs_limits() {
+        let d = chummy_flow::RunLimits::default();
+        assert_eq!(
+            (d.max_steps, d.max_llm_calls, d.max_tool_calls),
+            (10_000, 300, 300)
+        );
         let mine = AgentLimits {
             max_llm_calls: Some(7),
-            max_tool_calls: None,
+            ..Default::default()
         };
-        mine.apply(&mut l);
-        assert_eq!((l.max_llm_calls, l.max_tool_calls), (7, loop_tools));
+        let l = mine.run_limits();
+        assert_eq!(
+            (l.max_steps, l.max_llm_calls, l.max_tool_calls),
+            (10_000, 7, 300)
+        );
         assert!(mine.problem().is_none() && AgentLimits::default().is_empty());
         let bad = AgentLimits {
-            max_tool_calls: Some(0),
+            max_steps: Some(10_001),
             ..mine
         };
-        assert!(bad.problem().unwrap().contains("tool calls"));
+        assert!(bad.problem().unwrap().contains("steps"));
         // Saved only when set.
         let json = serde_json::to_value(mine).unwrap();
         assert_eq!(json, serde_json::json!({ "max_llm_calls": 7 }));

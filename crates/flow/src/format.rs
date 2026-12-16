@@ -6,7 +6,6 @@
 //!   "version": 1,
 //!   "name": "Simple chat",
 //!   "description": "",
-//!   "limits": { "max_steps": 200, "max_llm_calls": 20 },
 //!   "blocks": [
 //!     { "id": "message", "type": "input", "label": "Message",
 //!       "position": { "x": 0, "y": 0 }, "params": {} },
@@ -30,7 +29,6 @@
 use serde::{Deserialize, Serialize};
 
 use crate::FlowError;
-use crate::engine::RunLimits;
 
 pub const FORMAT: &str = "chummy.loop";
 /// Version 2 added block comments, link labels and notes. Version 1 files
@@ -47,8 +45,6 @@ pub struct LoopFile {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
-    pub limits: RunLimits,
     pub blocks: Vec<Block>,
     #[serde(default)]
     pub links: Vec<Link>,
@@ -209,7 +205,6 @@ impl LoopFile {
             version: VERSION,
             name: name.into(),
             description: String::new(),
-            limits: RunLimits::default(),
             blocks: vec![],
             links: vec![],
             functions: vec![],

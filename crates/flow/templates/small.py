@@ -95,7 +95,6 @@ SMALL.update({
     "folder_lines": 30, "progress_chars": 3000, "result_chars": 4000, "recent_chars": 1500,
     "compact_percent": 60,
     # Decide what's next before every Work call, and a check before each final answer.
-    "limits": {"max_steps": 10000, "max_llm_calls": 400, "max_tool_calls": 100},
     "description": (
         "For small models (about 1B to 14B). The medium assistant with more help: before each call it decides "
         "the one next step, including checking the last change or asking you when the request is unclear or "

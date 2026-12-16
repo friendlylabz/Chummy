@@ -41,7 +41,7 @@
 //! - **Writes the loop's own text into your folder** (a warning).
 //! - **A block named like another kind of block** (a warning).
 //! - Notes (not warnings): paths the loop names itself, forced tool calls,
-//!   high limits, blocks that couldn't be read.
+//!   blocks that couldn't be read.
 //!
 //! Not flagged, because ordinary loops do them all the time: prompts in
 //! general, models reading files or chat history and then calling tools,
@@ -348,9 +348,6 @@ pub struct LoopReview {
     /// Blocks counted inside functions too.
     pub block_count: usize,
     pub function_count: usize,
-    pub max_steps: u32,
-    pub max_llm_calls: u32,
-    pub max_tool_calls: u32,
     pub blocks: Vec<BlockRef>,
     /// Most serious first.
     pub flags: Vec<Flag>,
@@ -1329,9 +1326,6 @@ pub fn review(file: &LoopFile) -> LoopReview {
         fingerprint: crate::fingerprint(file),
         block_count: g.nodes.len(),
         function_count: file.functions.len(),
-        max_steps: file.limits.max_steps,
-        max_llm_calls: file.limits.max_llm_calls,
-        max_tool_calls: file.limits.max_tool_calls,
         capabilities: capabilities(&g, &a),
         models: models(&g, &a),
         flows,
@@ -1754,20 +1748,6 @@ impl Reviewer<'_, '_, '_> {
                 "Makes a model call a tool",
                 "Some model blocks must call a tool every time they're used, so the model can't just answer.",
                 forced,
-                vec![],
-            );
-        }
-        let l = &g.file.limits;
-        if l.max_llm_calls > 400 || l.max_tool_calls > 200 {
-            self.flag(
-                FlagLevel::Note,
-                "high_limits",
-                "Can run for a long time",
-                format!(
-                    "One run may make up to {} model calls and {} tool calls. Daily token limits (Settings → Models) still apply.",
-                    l.max_llm_calls, l.max_tool_calls
-                ),
-                vec![],
                 vec![],
             );
         }

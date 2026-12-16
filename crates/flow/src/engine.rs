@@ -19,7 +19,7 @@
 //!   bounded by [`RunLimits`] and can be stopped at any time.
 //! - A **function** block runs its own blocks the same way, as a fresh run
 //!   seeded with its inputs, and sends out what reached its outputs. Steps,
-//!   model calls and tool calls inside count toward the loop's limits.
+//!   model calls and tool calls inside count toward the run's limits.
 //! - A run can be **paused** ([`run_with`] with a pause flag): it stops at the
 //!   next block boundary, in whatever function call it is in, and hands back
 //!   its whole state as a [`RunState`]. [`run_with`] given that state carries
@@ -144,16 +144,17 @@ impl Value {
 }
 
 fn d_steps() -> u32 {
-    200
+    10_000
 }
 fn d_llm() -> u32 {
-    20
+    300
 }
 fn d_tools() -> u32 {
-    20
+    300
 }
 
-/// Safety limits for one run. Stored in the loop file.
+/// Safety limits for one run. They're the agent's (Settings → Agents →
+/// Limits), not the loop's: a run gets them in [`RunInputs::limits`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunLimits {
@@ -195,6 +196,9 @@ pub struct RunInputs {
     pub history: Vec<ChatTurn>,
     /// Per-block text for specific Message blocks (editor test runs).
     pub overrides: HashMap<String, String>,
+    /// The run's limits (the agent's; default when it has none).
+    #[serde(default)]
+    pub limits: RunLimits,
 }
 
 /// One model request from a model block.
@@ -1186,10 +1190,10 @@ impl<'a, H: Host> Runner<'a, H> {
                 // A block carried on after a pause was counted when it began.
                 if !resumed {
                     self.steps += 1;
-                    if self.steps > self.file.limits.max_steps {
+                    if self.steps > self.inputs.limits.max_steps {
                         return Err(Stop::Limit(format!(
-                            "Stopped after {} steps, the loop's limit.",
-                            self.file.limits.max_steps
+                            "Stopped after {} steps, the most allowed in one run.",
+                            self.inputs.limits.max_steps
                         )));
                     }
                 }
@@ -1581,10 +1585,10 @@ impl<'a, H: Host> Runner<'a, H> {
                     });
                 }
                 for call in calls {
-                    if self.tool_calls >= self.file.limits.max_tool_calls {
+                    if self.tool_calls >= self.inputs.limits.max_tool_calls {
                         return Err(Stop::Limit(format!(
                             "Stopped after {} tool calls, the most allowed in one run.",
-                            self.file.limits.max_tool_calls
+                            self.inputs.limits.max_tool_calls
                         ))
                         .into());
                     }
@@ -2395,10 +2399,10 @@ impl<'a, H: Host> Runner<'a, H> {
         loop {
             self.check_budget(path, model.as_deref(), p.on_limit, on_event)
                 .await?;
-            if self.llm_calls >= self.file.limits.max_llm_calls {
+            if self.llm_calls >= self.inputs.limits.max_llm_calls {
                 return Err(Stop::Limit(format!(
                     "Stopped after {} model calls, the most allowed in one run.",
-                    self.file.limits.max_llm_calls
+                    self.inputs.limits.max_llm_calls
                 ))
                 .into());
             }
@@ -2955,9 +2959,19 @@ mod tests {
         l
     }
     async fn go(l: &LoopFile, host: &impl Host, msg: &str) -> (RunOutcome, Vec<Event>) {
+        go_with(l, host, msg, RunLimits::default()).await
+    }
+
+    async fn go_with(
+        l: &LoopFile,
+        host: &impl Host,
+        msg: &str,
+        limits: RunLimits,
+    ) -> (RunOutcome, Vec<Event>) {
         let mut ev = vec![];
         let inputs = RunInputs {
             message: msg.into(),
+            limits,
             ..Default::default()
         };
         let out = run(l, host, &inputs, &AtomicBool::new(false), |e| ev.push(e)).await;
@@ -3206,7 +3220,7 @@ mod tests {
     #[tokio::test]
     async fn a_value_that_keeps_doubling_stops_the_run() {
         // Combine fed its own output: the text doubles every step.
-        let mut l = lp(
+        let l = lp(
             vec![
                 b("in", "input", json!({})),
                 b(
@@ -3217,8 +3231,11 @@ mod tests {
             ],
             vec![ln("in", "out", "c", "in1"), ln("c", "out", "c", "in1")],
         );
-        l.limits.max_steps = 1000;
-        let (o, _) = go(&l, &Fake::default(), "hello").await;
+        let limits = RunLimits {
+            max_steps: 1000,
+            ..Default::default()
+        };
+        let (o, _) = go_with(&l, &Fake::default(), "hello", limits).await;
         match o.status {
             RunStatus::LimitReached { message } => assert!(message.contains("64 MB"), "{message}"),
             other => panic!("{other:?}"),
@@ -3310,7 +3327,7 @@ mod tests {
 
     #[tokio::test]
     async fn infinite_cycles_hit_the_limit() {
-        let mut l = lp(
+        let l = lp(
             vec![
                 b("in", "input", json!({})),
                 b("llm", "llm", json!({})),
@@ -3322,30 +3339,36 @@ mod tests {
                 ln("llm", "out", "out", "in"),
             ],
         );
-        l.limits.max_llm_calls = 3;
-        let (o, _) = go(&l, &Fake::default(), "x").await;
+        let limits = RunLimits {
+            max_llm_calls: 3,
+            ..Default::default()
+        };
+        let (o, _) = go_with(&l, &Fake::default(), "x", limits).await;
         assert!(matches!(o.status, RunStatus::LimitReached { .. }));
         assert_eq!(o.llm_calls, 3);
         assert_eq!(o.replies.len(), 2);
 
-        l.limits = RunLimits {
+        let limits = RunLimits {
             max_steps: 5,
             max_llm_calls: 100,
             max_tool_calls: 10,
         };
-        let (o, _) = go(&l, &Fake::default(), "x").await;
+        let (o, _) = go_with(&l, &Fake::default(), "x", limits).await;
         assert!(matches!(o.status, RunStatus::LimitReached { .. }));
 
         // (was tool_call_limit)
         {
-            let mut l = tool_loop();
-            l.limits.max_tool_calls = 2;
+            let l = tool_loop();
             let host = Fake::script(
                 (0..5)
                     .map(|_| calls("echo", json!({ "text": "a" })))
                     .collect(),
             );
-            let (o, _) = go(&l, &host, "x").await;
+            let limits = RunLimits {
+                max_tool_calls: 2,
+                ..Default::default()
+            };
+            let (o, _) = go_with(&l, &host, "x", limits).await;
             assert!(
                 matches!(o.status, RunStatus::LimitReached { ref message } if message.contains("tool calls")),
                 "{o:?}"
@@ -3458,6 +3481,7 @@ mod tests {
                 },
             ],
             overrides: HashMap::from([("in".to_string(), "override".to_string())]),
+            limits: RunLimits::default(),
         };
         let out = run(
             &l,

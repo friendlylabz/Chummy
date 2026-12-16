@@ -3,11 +3,6 @@
   "version": 3,
   "name": "New loop",
   "description": "",
-  "limits": {
-    "max_steps": 200,
-    "max_llm_calls": 20,
-    "max_tool_calls": 20
-  },
   "blocks": [
     {
       "id": "message",

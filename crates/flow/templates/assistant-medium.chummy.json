@@ -3,11 +3,6 @@
   "version": 3,
   "name": "Chummy assistant (medium)",
   "description": "For mid-sized models (about 14B to 70B), and the default. One agent loop, like a coding agent's: the model works with tools, call after call, until it answers without one. It says what it's doing as it goes, plans with its own to-do list when the work has several steps, decides the one next step before each call and is told to do just that (shown in the run's pane: Sessions → the run's text button), and summarises the conversation when it gets long. If it stops with steps unchecked, it's sent back to finish (twice at most).",
-  "limits": {
-    "max_steps": 10000,
-    "max_llm_calls": 400,
-    "max_tool_calls": 150
-  },
   "blocks": [
     {
       "id": "message",
@@ -3063,7 +3058,7 @@
       "notes": [
         {
           "id": "n1",
-          "text": "The core cycle: Your notes ⇄ Decide what's next ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The loop's limits (model calls, tool calls) stop a model that never finishes.",
+          "text": "The core cycle: Your notes ⇄ Decide what's next ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The agent's limits (Settings → Agents) stop a model that never finishes.",
           "position": {
             "x": 0.0,
             "y": -500.0

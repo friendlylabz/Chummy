@@ -117,15 +117,6 @@ pub fn analyze(l: &LoopFile) -> Analysis {
                 ),
             );
         }
-        if !(1..=10_000).contains(&l.limits.max_steps) {
-            top.err(None, "Max steps must be between 1 and 10,000.".into());
-        }
-        if !(1..=1_000).contains(&l.limits.max_llm_calls) {
-            top.err(None, "Max model calls must be between 1 and 1,000.".into());
-        }
-        if !(1..=1_000).contains(&l.limits.max_tool_calls) {
-            top.err(None, "Max tool calls must be between 1 and 1,000.".into());
-        }
         // Sizes a person could build, with room to spare; anything bigger is
         // almost certainly a broken or hostile file.
         let blocks = l.blocks.len() + l.functions.iter().map(|f| f.blocks.len()).sum::<usize>();

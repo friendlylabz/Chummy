@@ -101,18 +101,21 @@ export interface Agent {
   loop_config?: Record<string, Overrides>;
   /** Changes to its model's settings; anything missing inherits the model's. */
   model_options?: ModelOverrides;
-  /** Its own run limits; anything missing is its loop's. */
+  /** Its run limits; anything missing is the default. Loops have none. */
   limits?: AgentLimits;
 }
 
-/** An agent's own limits for one run, in place of its loop's. */
+/** An agent's limits for one run (missing: `DEFAULT_LIMITS`). */
 export interface AgentLimits {
+  max_steps?: number;
   max_llm_calls?: number;
   max_tool_calls?: number;
 }
 
-/** The most an agent's limits may be (as Rust's `AgentLimits::MAX`). */
-export const AGENT_LIMIT_MAX = 1000;
+/** A run's limits when its agent sets none (as Rust's `RunLimits::default`). */
+export const DEFAULT_LIMITS: Required<AgentLimits> = { max_steps: 10_000, max_llm_calls: 300, max_tool_calls: 300 };
+/** The most each may be (as Rust's `AgentLimits::MAX_STEPS` / `MAX_CALLS`). */
+export const LIMIT_MAX: Required<AgentLimits> = { max_steps: 10_000, max_llm_calls: 1_000, max_tool_calls: 1_000 };
 
 /** One tool switched on for an agent. */
 export interface AgentTool {
@@ -385,11 +388,6 @@ export interface Link {
   /** A short label shown on the path. */
   label?: string;
 }
-export interface RunLimits {
-  max_steps: number;
-  max_llm_calls: number;
-  max_tool_calls?: number;
-}
 export interface FunctionInput {
   name: string;
   label: string;
@@ -415,7 +413,6 @@ export interface LoopFile {
   version: number;
   name: string;
   description: string;
-  limits: RunLimits;
   blocks: Block[];
   links: Link[];
   functions?: FunctionDef[];
@@ -540,9 +537,6 @@ export interface LoopReview {
   fingerprint: string;
   block_count: number;
   function_count: number;
-  max_steps: number;
-  max_llm_calls: number;
-  max_tool_calls: number;
   blocks: ReviewBlock[];
   flags: ReviewFlag[];
   capabilities: ReviewCapability[];

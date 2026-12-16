@@ -226,21 +226,8 @@
       <label for="in-desc">Description</label>
       <textarea id="in-desc" class="input area plain" rows="3" bind:value={meta.description} placeholder="What this loop is for"></textarea>
     </div>
-    <div class="field two">
-      <div>
-        <label for="in-steps">Max steps</label>
-        <input id="in-steps" class="input" type="number" min="1" max="10000" bind:value={meta.limits.max_steps} />
-      </div>
-      <div>
-        <label for="in-calls">Max model calls</label>
-        <input id="in-calls" class="input" type="number" min="1" max="1000" bind:value={meta.limits.max_llm_calls} />
-      </div>
-      <div>
-        <label for="in-tools">Max tool calls</label>
-        <input id="in-tools" class="input" type="number" min="1" max="1000" value={meta.limits.max_tool_calls ?? 20} oninput={(e) => (meta.limits = { ...meta.limits, max_tool_calls: Number((e.currentTarget as HTMLInputElement).value) || 1 })} />
-      </div>
-    </div>
-    <span class="hint">A run stops when it reaches any limit, so a loop that cycles can't run forever. Blocks inside functions count too.</span>
+    <span class="hint">How long a run may go on (steps, model calls, tool calls) is up to each agent that uses this loop:
+      Settings → Agents → Limits.</span>
 
     <div class="section">Checks</div>
     {#if !issues.length}
@@ -354,15 +341,6 @@
     display: grid;
     gap: 5px;
     margin-bottom: var(--space-4);
-  }
-  .field.two {
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-2);
-    margin-bottom: var(--space-1);
-  }
-  .field.two > div {
-    display: grid;
-    gap: 5px;
   }
   label {
     font-size: var(--text-sm);

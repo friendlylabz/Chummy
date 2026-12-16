@@ -1,13 +1,13 @@
 <script lang="ts">
   /**
-   * An agent's own run limits: the most model calls and tool calls one run
-   * may make, in place of its loop's (which are the default). A run that
-   * reaches one stops and says so.
+   * An agent's run limits: the most steps, model calls and tool calls one
+   * run may make (loops have none of their own). Empty boxes use the
+   * defaults. A run that reaches one stops and says so.
    *
    * For a template agent (one being created) nothing is saved here: the
    * limits are kept in `value` and saved when the agent is created.
    */
-  import { AGENT_LIMIT_MAX, commands, errorText, type Agent, type AgentLimits } from "$lib/ipc";
+  import { commands, DEFAULT_LIMITS, errorText, LIMIT_MAX, type Agent, type AgentLimits } from "$lib/ipc";
   import Button from "$lib/components/Button.svelte";
   import Icon from "$lib/components/Icon.svelte";
 
@@ -21,42 +21,30 @@
   const rows: { key: Key; label: string; what: string }[] = [
     { key: "max_llm_calls", label: "Model calls per run", what: "model calls" },
     { key: "max_tool_calls", label: "Tool calls per run", what: "tool calls" },
+    { key: "max_steps", label: "Steps per run", what: "steps" },
   ];
 
   // What's being edited (as typed), and what's saved; reset when another
-  // agent (or loop) is shown.
-  let shownFor = $state("");
-  let text = $state<Record<Key, string>>({ max_llm_calls: "", max_tool_calls: "" });
+  // agent is shown.
+  let shownFor = $state<string | null>(null);
+  let text = $state<Record<Key, string>>({ max_steps: "", max_llm_calls: "", max_tool_calls: "" });
   let saved = $state("{}");
-  let loopLimits = $state<Record<Key, number> | null>(null);
   let error = $state("");
   let notice = $state("");
   let busy = $state(false);
 
   $effect.pre(() => {
-    const key = `${agent.id}:${agent.loop_id}`;
-    if (key === shownFor) return;
-    const sameAgent = shownFor.split(":")[0] === agent.id && shownFor !== "";
-    shownFor = key;
-    if (!sameAgent) {
-      const start = (template ? value : agent.limits) ?? {};
-      text = { max_llm_calls: String(start.max_llm_calls ?? ""), max_tool_calls: String(start.max_tool_calls ?? "") };
-      saved = JSON.stringify(start);
-      notice = "";
-      error = "";
-    }
-    loopLimits = null;
-    const id = agent.loop_id;
-    if (id) {
-      commands
-        .loadLoop(id)
-        .then((l) => {
-          if (agent.loop_id === id) {
-            loopLimits = { max_llm_calls: l.limits.max_llm_calls, max_tool_calls: l.limits.max_tool_calls ?? 20 };
-          }
-        })
-        .catch(() => {});
-    }
+    if (agent.id === shownFor) return;
+    shownFor = agent.id;
+    const start = (template ? value : agent.limits) ?? {};
+    text = {
+      max_steps: String(start.max_steps ?? ""),
+      max_llm_calls: String(start.max_llm_calls ?? ""),
+      max_tool_calls: String(start.max_tool_calls ?? ""),
+    };
+    saved = JSON.stringify(start);
+    notice = "";
+    error = "";
   });
 
   /** A box's number, null when empty, NaN when not a valid limit. */
@@ -64,7 +52,7 @@
     const t = text[k].trim().replace(/[ ,_]/g, "");
     if (!t) return null;
     const n = Number(t);
-    return Number.isInteger(n) && n >= 1 && n <= AGENT_LIMIT_MAX ? n : NaN;
+    return Number.isInteger(n) && n >= 1 && n <= LIMIT_MAX[k] ? n : NaN;
   }
   const limits = $derived.by(() => {
     const out: AgentLimits = {};
@@ -107,8 +95,8 @@
 <div class="card card-pad">
   <div class="section-title"><Icon name="gauge" size={16} /> Limits for {agent.name.trim() || "this agent"}</div>
   <p class="explain">
-    The most one run may do before it stops, for this agent only. Leave a box empty to use its loop's limit (set in the loop
-    editor). A run that reaches one stops and says so.
+    The most one run of this agent may do before it stops, whatever its loop. Leave a box empty for the default. A run
+    that reaches one stops and says so.
   </p>
 
   {#each rows as r (r.key)}
@@ -122,13 +110,13 @@
         inputmode="numeric"
         value={text[r.key]}
         oninput={(e) => typed(r.key, (e.currentTarget as HTMLInputElement).value)}
-        placeholder={loopLimits ? String(loopLimits[r.key]) : "Loop's"}
+        placeholder={String(DEFAULT_LIMITS[r.key])}
         aria-invalid={Number.isNaN(n)}
       />
       <span class="hint">
-        {#if Number.isNaN(n)}A whole number from 1 to {AGENT_LIMIT_MAX.toLocaleString()}.
-        {:else if n === null}{loopLimits ? `The loop's: ${loopLimits[r.key].toLocaleString()} ${r.what}.` : "The loop's limit."}
-        {:else if loopLimits}The loop's is {loopLimits[r.key].toLocaleString()}.{/if}
+        {#if Number.isNaN(n)}A whole number from 1 to {LIMIT_MAX[r.key].toLocaleString()}.
+        {:else if n === null}The default: {DEFAULT_LIMITS[r.key].toLocaleString()} {r.what}.
+        {:else}The default is {DEFAULT_LIMITS[r.key].toLocaleString()}.{/if}
       </span>
     </div>
   {/each}
@@ -141,7 +129,7 @@
     <Button
       variant="ghost"
       onclick={() => rows.forEach(({ key }) => typed(key, ""))}
-      disabled={busy || rows.every(({ key }) => !text[key].trim())}>Use the loop's</Button
+      disabled={busy || rows.every(({ key }) => !text[key].trim())}>Use the defaults</Button
     >
     {#if template}
       <span class="faint xs">Saved when you create the agent.</span>

@@ -3,11 +3,6 @@
   "version": 3,
   "name": "Chummy assistant (small)",
   "description": "For small models (about 1B to 14B). The medium assistant with more help: before each call it decides the one next step, including checking the last change or asking you when the request is unclear or it's going in circles, and a small call checks the answer before it's final and sends the model back to fix what's wrong. It keeps its context light: fewer earlier messages, shorter tool results and summaries, and it makes room early (at 60% of the context).",
-  "limits": {
-    "max_steps": 10000,
-    "max_llm_calls": 400,
-    "max_tool_calls": 100
-  },
   "blocks": [
     {
       "id": "message",
@@ -3323,7 +3318,7 @@
       "notes": [
         {
           "id": "n1",
-          "text": "The core cycle: Your notes ⇄ Decide what's next ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The loop's limits (model calls, tool calls) stop a model that never finishes.",
+          "text": "The core cycle: Your notes ⇄ Decide what's next ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The agent's limits (Settings → Agents) stop a model that never finishes.",
           "position": {
             "x": 0.0,
             "y": -500.0

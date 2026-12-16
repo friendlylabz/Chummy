@@ -69,7 +69,6 @@ LARGE.update({
     "nudges": 1,
     "history": 60, "conversation_chars": 30000, "request_chars": 30000,
     "folder_lines": 200, "progress_chars": 30000, "result_chars": 40000,
-    "limits": {"max_steps": 10000, "max_llm_calls": 300, "max_tool_calls": 300},
     "description": (
         "For large models (about 70B and up, and frontier models). The medium assistant with the steering taken "
         "out: no step is decided for it before each call, so the model plans the job and tries to do it in one "

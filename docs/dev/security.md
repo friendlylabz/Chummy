@@ -741,7 +741,8 @@ the loop without running it:
   its text, a model connection the loop chose, messages forged as the model's
   or a tool's, writing its own text into the folder, a block
   that acts named like another type, blocks it couldn't read, too large to
-  check. Notes: paths it names itself, forced tool calls, high limits.
+  check. Notes: paths it names itself, forced tool calls. (Loops have no limits
+  of their own any more: they're the agent's.)
   Deliberately *not* flagged, because ordinary loops do them: prompts in
   general, models reading files or history and then calling tools, writing a
   model's answers, questions, memory, cycles, the internet being possible. A
@@ -779,7 +780,7 @@ the loop without running it:
   main window only.
 - The Chummy assistant's *Decide what's next* call is an ordinary model
   call inside the loop (no tools, counted in the daily budget and the
-  loop's limits), so the "your model, your call" rule holds. Its step goes
+  agent's limits), so the "your model, your call" rule holds. Its step goes
   back to Work as `{{next}}` (system message and the Reminder sent last),
   which a prompt injection in tool results could steer; that's no more
   than the model reading those results directly, and tool permissions and

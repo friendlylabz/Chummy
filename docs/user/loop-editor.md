@@ -10,8 +10,8 @@ agent's answer.
 - A block runs when **every input has a value**, then sends its result to
   everything linked to its outputs.
 - Links can go backwards, so a loop can **cycle**: draft, check, try again.
-  A *Branch* leaves the cycle, and the loop's limits (steps, model calls,
-  tool calls) stop it if it never does.
+  A *Branch* leaves the cycle, and the agent's limits (steps, model calls,
+  tool calls; Settings → Agents) stop it if it never does.
 - Blocks that can fail (model calls, tools, files, Ask me) have a
   **Failed** output. Link it and the loop handles the failure; leave it
   unlinked and the failure stops the run.
@@ -146,7 +146,7 @@ Small models get confused easily. What helps:
 - **Give each model block only the tools it needs.** A block can switch
   tools off; fewer tools means a shorter prompt and fewer wrong calls.
 - **Check, then retry.** A cycle of *draft → check → Branch* (back to draft
-  on NO) catches many mistakes. Keep the limits as a backstop.
+  on NO) catches many mistakes. The agent's limits are the backstop.
 - **Use memory for what every call should see** (the request, notes, a
   to-do list) instead of repeating it through many links.
 - **Route failures.** Link *Failed* outputs somewhere useful (tell the

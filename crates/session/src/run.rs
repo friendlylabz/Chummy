@@ -100,9 +100,7 @@ pub fn prepare<P: Platform>(
         }
     };
     // The agent's own block settings (Agent Loop Configuration).
-    let (mut file, _missing) = original.with_overrides(&agent.overrides(id));
-    // And its own limits (Settings → Agents → Limits).
-    agent.limits.apply(&mut file.limits);
+    let (file, _missing) = original.with_overrides(&agent.overrides(id));
     let analysis = analyze(&file);
     if let Some(e) = analysis
         .issues
@@ -219,6 +217,8 @@ pub fn send_message<P: Platform>(
         message: text,
         history,
         overrides: HashMap::new(),
+        // The agent's limits (Settings → Agents → Limits).
+        limits: agent.limits.run_limits(),
     };
     let run_id = new_run_id();
     let origin = Origin {
@@ -292,6 +292,10 @@ pub fn test_run<P: Platform>(
         message,
         history: vec![],
         overrides,
+        limits: agent
+            .as_ref()
+            .map(|a| a.limits.run_limits())
+            .unwrap_or_default(),
     };
     let run_id = new_run_id();
     let origin = Origin {
@@ -904,7 +908,15 @@ pub async fn run_job<P: Platform>(p: &P, req: &RunRequest) -> RunResult {
         },
     );
     let tz = p.job_time_zone();
-    let (result, outcome) = chummy_runner::run_job(req, &file, &host, &tz, emitter(&guard)).await;
+    let (result, outcome) = chummy_runner::run_job(
+        req,
+        &file,
+        &host,
+        &tz,
+        agent.limits.run_limits(),
+        emitter(&guard),
+    )
+    .await;
     if let Some(outcome) = outcome {
         guard.finish(&outcome);
         p.emit(Update::RunFinished(RunFinished {

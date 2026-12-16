@@ -3,11 +3,6 @@
   "version": 3,
   "name": "Chummy assistant (large)",
   "description": "For large models (about 70B and up, and frontier models). The medium assistant with the steering taken out: no step is decided for it before each call, so the model plans the job and tries to do it in one go, sent back at most once if it stops with steps unchecked. It keeps much more in its context (the conversation, the folder, tool results) so it remembers the details, and its summaries keep everything needed to carry on.",
-  "limits": {
-    "max_steps": 10000,
-    "max_llm_calls": 300,
-    "max_tool_calls": 300
-  },
   "blocks": [
     {
       "id": "message",
@@ -2727,7 +2722,7 @@
       "notes": [
         {
           "id": "n1",
-          "text": "The core cycle: Your notes ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The loop's limits (model calls, tool calls) stop a model that never finishes.",
+          "text": "The core cycle: Your notes ⇄ Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without tool calls. The agent's limits (Settings → Agents) stop a model that never finishes.",
           "position": {
             "x": 0.0,
             "y": -500.0

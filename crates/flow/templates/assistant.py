@@ -206,7 +206,6 @@ CHUMMY = {
     # Make room at this percentage of the context (None: the model's own point).
     "compact_percent": None,
     # Every Work call has a small Decide what's next call before it, so twice the model calls.
-    "limits": {"max_steps": 10000, "max_llm_calls": 400, "max_tool_calls": 150},
     "description": (
         "For mid-sized models (about 14B to 70B), and the default. One agent loop, like a coding agent's: the "
         "model works with tools, call after call, until it answers without one. It says what it's doing as it "
@@ -681,7 +680,7 @@ def agent_fn(t=None):
         [note("n1", 0, -500, "The core cycle: Your notes ⇄ "
                              + ("Decide what's next ⇄ " if steer else "")
                              + "Work ⇄ Show what it says ⇄ Run tool ⇄ Make room, until the model answers without "
-                             "tool calls. The loop's limits (model calls, tool calls) stop a model that never "
+                             "tool calls. The agent's limits (Settings → Agents) stop a model that never "
                              "finishes.", 460, 100)],
     )
 
@@ -711,7 +710,6 @@ def assistant(t=None):
     return {
         "format": "chummy.loop", "version": 3, "name": t["name"],
         "description": t["description"],
-        "limits": t["limits"],
         "blocks": blocks, "links": links,
         "functions": [keep_todos_fn(), keep_notes_fn(), get_ready_fn(t), show_fn(t)]
         + ([decide_next_fn(t)] if t["decide_next"] else [])

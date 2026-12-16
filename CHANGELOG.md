@@ -17,9 +17,12 @@ release will say.
   filters, block steps or "Open all" there any more; **Open in Logs** has
   the whole run with all of them. The chat no longer keeps a running copy
   of the whole log, and a finished run's Agent logs read only those steps.
-- **Per-agent limits.** Settings → Agents → **Limits** sets the most model
-  calls and tool calls one run of an agent may make, in place of its
-  loop's (which stay the default). Kept in chummyd's configuration too.
+- **Limits are per agent, not per loop.** Settings → Agents → **Limits**
+  sets the most model calls, tool calls and steps one run of an agent may
+  make; empty boxes use the defaults (300 model calls, 300 tool calls,
+  10,000 steps). Kept in chummyd's configuration too. **Breaking:** loop
+  files no longer have `limits` (the loop editor's limit boxes are gone),
+  and a loop file that still has them is refused.
 - **Fixed: the tool switchboard.** While creating an agent, switches asked
   for their confirmations only at **Create agent**, and a potentially
   unsafe tool's **Ask first** turned off there was switched back on. Now
