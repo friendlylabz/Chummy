@@ -143,14 +143,14 @@ impl Value {
     }
 }
 
-fn d_steps() -> u32 {
-    10_000
+fn d_steps() -> Option<u32> {
+    Some(10_000)
 }
-fn d_llm() -> u32 {
-    300
+fn d_llm() -> Option<u32> {
+    Some(300)
 }
-fn d_tools() -> u32 {
-    300
+fn d_tools() -> Option<u32> {
+    Some(300)
 }
 
 /// Safety limits for one run. They're the agent's (Settings → Agents →
@@ -158,15 +158,15 @@ fn d_tools() -> u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunLimits {
-    /// Most block runs allowed in one run of the loop.
+    /// Most block runs allowed in one run (`None`: no limit).
     #[serde(default = "d_steps")]
-    pub max_steps: u32,
-    /// Most model calls allowed in one run of the loop.
+    pub max_steps: Option<u32>,
+    /// Most model calls allowed in one run (`None`: no limit).
     #[serde(default = "d_llm")]
-    pub max_llm_calls: u32,
-    /// Most tool calls allowed in one run of the loop.
+    pub max_llm_calls: Option<u32>,
+    /// Most tool calls allowed in one run (`None`: no limit).
     #[serde(default = "d_tools")]
-    pub max_tool_calls: u32,
+    pub max_tool_calls: Option<u32>,
 }
 
 impl Default for RunLimits {
@@ -1189,11 +1189,12 @@ impl<'a, H: Host> Runner<'a, H> {
 
                 // A block carried on after a pause was counted when it began.
                 if !resumed {
-                    self.steps += 1;
-                    if self.steps > self.inputs.limits.max_steps {
+                    self.steps = self.steps.saturating_add(1);
+                    if let Some(most) = self.inputs.limits.max_steps
+                        && self.steps > most
+                    {
                         return Err(Stop::Limit(format!(
-                            "Stopped after {} steps, the most allowed in one run.",
-                            self.inputs.limits.max_steps
+                            "Stopped after {most} steps, the most allowed in one run."
                         )));
                     }
                 }
@@ -1585,14 +1586,15 @@ impl<'a, H: Host> Runner<'a, H> {
                     });
                 }
                 for call in calls {
-                    if self.tool_calls >= self.inputs.limits.max_tool_calls {
+                    if let Some(most) = self.inputs.limits.max_tool_calls
+                        && self.tool_calls >= most
+                    {
                         return Err(Stop::Limit(format!(
-                            "Stopped after {} tool calls, the most allowed in one run.",
-                            self.inputs.limits.max_tool_calls
+                            "Stopped after {most} tool calls, the most allowed in one run."
                         ))
                         .into());
                     }
-                    self.tool_calls += 1;
+                    self.tool_calls = self.tool_calls.saturating_add(1);
                     on_event(self.progress());
                     on_event(Event::ToolCall {
                         block: path.clone(),
@@ -2399,14 +2401,15 @@ impl<'a, H: Host> Runner<'a, H> {
         loop {
             self.check_budget(path, model.as_deref(), p.on_limit, on_event)
                 .await?;
-            if self.llm_calls >= self.inputs.limits.max_llm_calls {
+            if let Some(most) = self.inputs.limits.max_llm_calls
+                && self.llm_calls >= most
+            {
                 return Err(Stop::Limit(format!(
-                    "Stopped after {} model calls, the most allowed in one run.",
-                    self.inputs.limits.max_llm_calls
+                    "Stopped after {most} model calls, the most allowed in one run."
                 ))
                 .into());
             }
-            self.llm_calls += 1;
+            self.llm_calls = self.llm_calls.saturating_add(1);
             on_event(self.progress());
             let call = LlmCall {
                 block: path.to_string(),
@@ -3232,7 +3235,7 @@ mod tests {
             vec![ln("in", "out", "c", "in1"), ln("c", "out", "c", "in1")],
         );
         let limits = RunLimits {
-            max_steps: 1000,
+            max_steps: Some(1000),
             ..Default::default()
         };
         let (o, _) = go_with(&l, &Fake::default(), "hello", limits).await;
@@ -3340,7 +3343,7 @@ mod tests {
             ],
         );
         let limits = RunLimits {
-            max_llm_calls: 3,
+            max_llm_calls: Some(3),
             ..Default::default()
         };
         let (o, _) = go_with(&l, &Fake::default(), "x", limits).await;
@@ -3349,12 +3352,26 @@ mod tests {
         assert_eq!(o.replies.len(), 2);
 
         let limits = RunLimits {
-            max_steps: 5,
-            max_llm_calls: 100,
-            max_tool_calls: 10,
+            max_steps: Some(5),
+            max_llm_calls: Some(100),
+            max_tool_calls: Some(10),
         };
         let (o, _) = go_with(&l, &Fake::default(), "x", limits).await;
         assert!(matches!(o.status, RunStatus::LimitReached { .. }));
+
+        // No limit on model calls: past the default 300, until the steps run out.
+        let limits = RunLimits {
+            max_steps: Some(800),
+            max_llm_calls: None,
+            max_tool_calls: None,
+        };
+        let (o, _) = go_with(&l, &Fake::default(), "x", limits).await;
+        assert!(
+            matches!(o.status, RunStatus::LimitReached { ref message } if message.contains("800 steps")),
+            "{:?}",
+            o.status
+        );
+        assert!(o.llm_calls > 300, "{}", o.llm_calls);
 
         // (was tool_call_limit)
         {
@@ -3365,7 +3382,7 @@ mod tests {
                     .collect(),
             );
             let limits = RunLimits {
-                max_tool_calls: 2,
+                max_tool_calls: Some(2),
                 ..Default::default()
             };
             let (o, _) = go_with(&l, &host, "x", limits).await;

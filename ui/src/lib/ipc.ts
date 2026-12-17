@@ -105,17 +105,18 @@ export interface Agent {
   limits?: AgentLimits;
 }
 
-/** An agent's limits for one run (missing: `DEFAULT_LIMITS`). */
+/** An agent's limits for one run: a whole number from 1 up, or `UNLIMITED` (missing: `DEFAULT_LIMITS`). */
 export interface AgentLimits {
   max_steps?: number;
   max_llm_calls?: number;
   max_tool_calls?: number;
 }
-
-/** A run's limits when its agent sets none (as Rust's `RunLimits::default`). */
+/** No limit (as Rust's `AgentLimits::UNLIMITED`). */
+export const UNLIMITED = -1;
+/** What a run gets when the agent doesn't say (as Rust's `RunLimits::default`). */
 export const DEFAULT_LIMITS: Required<AgentLimits> = { max_steps: 10_000, max_llm_calls: 300, max_tool_calls: 300 };
-/** The most each may be (as Rust's `AgentLimits::MAX_STEPS` / `MAX_CALLS`). */
-export const LIMIT_MAX: Required<AgentLimits> = { max_steps: 10_000, max_llm_calls: 1_000, max_tool_calls: 1_000 };
+/** The most a limit may be (the engine counts in 32 bits). */
+export const LIMIT_MAX = 4_294_967_295;
 
 /** One tool switched on for an agent. */
 export interface AgentTool {

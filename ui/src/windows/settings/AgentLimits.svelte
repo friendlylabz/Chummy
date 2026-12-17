@@ -2,12 +2,12 @@
   /**
    * An agent's run limits: the most steps, model calls and tool calls one
    * run may make (loops have none of their own). Empty boxes use the
-   * defaults. A run that reaches one stops and says so.
+   * defaults, and -1 is no limit. A run that reaches one stops and says so.
    *
    * For a template agent (one being created) nothing is saved here: the
    * limits are kept in `value` and saved when the agent is created.
    */
-  import { commands, DEFAULT_LIMITS, errorText, LIMIT_MAX, type Agent, type AgentLimits } from "$lib/ipc";
+  import { commands, DEFAULT_LIMITS, errorText, LIMIT_MAX, UNLIMITED, type Agent, type AgentLimits } from "$lib/ipc";
   import Button from "$lib/components/Button.svelte";
   import Icon from "$lib/components/Icon.svelte";
 
@@ -28,7 +28,7 @@
   // agent is shown.
   let shownFor = $state<string | null>(null);
   let text = $state<Record<Key, string>>({ max_steps: "", max_llm_calls: "", max_tool_calls: "" });
-  let saved = $state("{}");
+  let saved = $state("");
   let error = $state("");
   let notice = $state("");
   let busy = $state(false);
@@ -42,7 +42,7 @@
       max_llm_calls: String(start.max_llm_calls ?? ""),
       max_tool_calls: String(start.max_tool_calls ?? ""),
     };
-    saved = JSON.stringify(start);
+    saved = key(start);
     notice = "";
     error = "";
   });
@@ -52,7 +52,7 @@
     const t = text[k].trim().replace(/[ ,_]/g, "");
     if (!t) return null;
     const n = Number(t);
-    return Number.isInteger(n) && n >= 1 && n <= LIMIT_MAX[k] ? n : NaN;
+    return Number.isInteger(n) && (n === UNLIMITED || (n >= 1 && n <= LIMIT_MAX)) ? n : NaN;
   }
   const limits = $derived.by(() => {
     const out: AgentLimits = {};
@@ -63,7 +63,11 @@
     return out;
   });
   const bad = $derived(rows.some(({ key }) => Number.isNaN(read(key))));
-  const dirty = $derived(!template && JSON.stringify(limits) !== saved);
+  /** The same limits give the same key, whatever order they're in. */
+  function key(l: AgentLimits): string {
+    return JSON.stringify(rows.map(({ key }) => l[key] ?? null));
+  }
+  const dirty = $derived(!template && key(limits) !== saved);
 
   function typed(k: Key, v: string) {
     text = { ...text, [k]: v };
@@ -82,7 +86,7 @@
     notice = "";
     try {
       await commands.setAgentLimits(agent.id, limits);
-      saved = JSON.stringify(limits);
+      saved = key(limits);
       notice = "Saved. The agent's next run uses these.";
     } catch (e) {
       error = errorText(e);
@@ -95,8 +99,8 @@
 <div class="card card-pad">
   <div class="section-title"><Icon name="gauge" size={16} /> Limits for {agent.name.trim() || "this agent"}</div>
   <p class="explain">
-    The most one run of this agent may do before it stops, whatever its loop. Leave a box empty for the default. A run
-    that reaches one stops and says so.
+    The most one run of this agent may do before it stops, whatever its loop. Leave a box empty for the default, or
+    enter -1 for no limit. A run that reaches one stops and says so.
   </p>
 
   {#each rows as r (r.key)}
@@ -114,7 +118,8 @@
         aria-invalid={Number.isNaN(n)}
       />
       <span class="hint">
-        {#if Number.isNaN(n)}A whole number from 1 to {LIMIT_MAX[r.key].toLocaleString()}.
+        {#if Number.isNaN(n)}A whole number from 1 up, or -1 for no limit.
+        {:else if n === UNLIMITED}No limit: only you stopping it ends a run that never finishes.
         {:else if n === null}The default: {DEFAULT_LIMITS[r.key].toLocaleString()} {r.what}.
         {:else}The default is {DEFAULT_LIMITS[r.key].toLocaleString()}.{/if}
       </span>

@@ -73,13 +73,12 @@ const RETIRED: &[&str] = &[
     "c1f98770305e89bb6c5884aafdb9d267088c36bba236a28f22355b3e95ad060b",
     "cfc1fcb31f94e94254296f8ffb6815a63dbc5e37dc36b381bdd3d36063d1d89a",
     "cd5512bb5ae03d92860dd83ee7172d58d92d3493abb2188dc28c84aa2ecf2de3",
-    // v0.1.11, before limits moved from loops to agents (assistant small,
-    // medium, large; blank; simple chat).
-    "90a7cf16b3b8a3dd41eee62ed3987b62058e7c82e19373356fad80c4727e0735",
-    "9327f8da363b1f26599efb25d9d6d3b2ed28a8946e7ba0e027916a33e65e3941",
-    "c04b42b41489c20078efe96a30296882b7fbaa6b901951b25c7bf11d136359f0",
-    "1be6c64a168c22320351907b76b799b4d853d92bf742d12d05c89f88cfcc0195",
-    "72f3cf9f2925ddb005c298dfacb36b6a8c2fd15f18e9360a76c9ecfef1c51584",
+    // v0.1.11, before limits moved from loops to agents (small, medium,
+    // large), fingerprinted without their `limits` (see
+    // `upgrade_builtins_with`, which also upgrades Blank and Simple chat).
+    "d6841a8c2a963d28a9d1b4ecd2a59e4a20543682192071e794c5095fe361ceb4",
+    "679ea9029995266a572d386e6d4aebe9d67111ca765ffeed3af4344aa33e53bf",
+    "d6b80123f1daf1ae0bc83c92f44f9c8f89c1c92c9e13239cddf1dd2f3a173b3d",
 ];
 
 /// Built-in loops that were renamed or folded into another: the old name,
@@ -131,8 +130,22 @@ impl Library {
             };
             let old_format = json.get("version").and_then(|v| v.as_u64()).unwrap_or(0) < 3;
             let retired = || {
-                LoopFile::from_json(&raw)
-                    .is_ok_and(|l| retired_prints.contains(&fingerprint(&l).as_str()))
+                // Loops had limits of their own until v0.1.12 (they're the
+                // agent's now), and such a copy doesn't load any more. It's
+                // compared without them: upgraded when it's otherwise a
+                // retired version or the current one.
+                let mut json = json.clone();
+                let had_limits = json
+                    .as_object_mut()
+                    .is_some_and(|o| o.remove("limits").is_some());
+                serde_json::to_string(&json)
+                    .ok()
+                    .and_then(|j| LoopFile::from_json(&j).ok())
+                    .is_some_and(|l| {
+                        let print = fingerprint(&l);
+                        retired_prints.contains(&print.as_str())
+                            || (had_limits && print == fingerprint(&t.file))
+                    })
             };
             if !old_format && !retired() {
                 continue;
@@ -352,6 +365,27 @@ mod tests {
                 std::slice::from_ref(&current.name)
             );
             assert_eq!(lib.load("renamed").unwrap(), current);
+            // A copy from before loops lost their limits: it doesn't load
+            // any more, but it's upgraded.
+            let mut json: serde_json::Value = serde_json::from_str(&old.to_json()).unwrap();
+            json["limits"] = serde_json::json!({ "max_steps": 200, "max_llm_calls": 20 });
+            std::fs::write(tmp.path().join("limits.json"), json.to_string()).unwrap();
+            assert!(lib.load("limits").is_err());
+            assert_eq!(
+                lib.upgrade_builtins_with(&[fingerprint(&old).as_str()]),
+                std::slice::from_ref(&current.name)
+            );
+            assert_eq!(lib.load("limits").unwrap(), current);
+            // So is a copy that's the current one but for its limits.
+            let mut json: serde_json::Value = serde_json::from_str(&current.to_json()).unwrap();
+            json["limits"] = serde_json::json!({ "max_steps": 200 });
+            std::fs::write(tmp.path().join("same.json"), json.to_string()).unwrap();
+            assert_eq!(
+                lib.upgrade_builtins_with(&[]),
+                std::slice::from_ref(&current.name)
+            );
+            assert_eq!(lib.load("same").unwrap(), current);
+            assert!(lib.upgrade_builtins_with(&[]).is_empty(), "only once");
             // The real list holds proper fingerprints.
             assert!(
                 RETIRED
